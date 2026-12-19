@@ -167,6 +167,31 @@ The app does **not** read your listening history and never claims to.
 
 **"Save as a Spotify playlist"** creates (or updates) a private playlist in the account of whoever presses it. The collection then shows when it was last synced and whether it has changed since. Anything not yet synced is labelled "Saved in Vision Board only — not on Spotify".
 
+## Phase 4: drag-and-drop image upload
+
+On a computer, photos can be dragged straight from Finder, Explorer or the desktop onto any place that accepts images. The usual **Upload / Add photos** buttons are still there, and on iPhone tapping them still opens the photo picker. Buttons and drops go through the same upload code (`src/store/uploads.tsx`).
+
+**Where you can drop images**
+- **Goal panel:** drop on the empty picture area or on **Add** to add photos. Drop on the main photo to replace it.
+- **Board view (Pinterest cards), Mood view tiles and Bingo squares:** drop on a goal to add a photo to it.
+- **Board settings:** the cover image.
+- **Home page:** the "us" photo, the two board covers, and the "Upload a memory" quick action.
+- **New goal form:** drop several photos before saving.
+- **Memory Wall:** drop on the gallery (several at once makes several memories). Drop on the photo inside an open memory to replace it.
+- **Our First Home:** drop on the inspiration gallery (the photos go to the room you've selected). Drop on an inspiration photo to replace it, or on a wishlist item to set or replace its picture. The item form accepts drops too.
+- **Dream Jar, Timeline and Relationship milestone forms:** the photo fields.
+- **Soundtrack, "type it in" song form:** the cover art.
+
+**How it behaves**
+- While you drag, the target shows a dashed highlight in that section's colours with "Drop your image here" (or "Drop to replace").
+- A small tray in the bottom-left corner shows each file: a thumbnail, progress, then done or failed. You can cancel or retry, and several files are processed one after another.
+- **Replacing is safe.** The new photo is uploaded and saved first. The old file is only removed after that succeeds. If anything fails, the old photo stays.
+- Only images are accepted: JPEG, PNG, WebP, GIF, HEIC/HEIF and AVIF, up to 50 MB each. Anything else, such as a PDF or a text file, is refused with a clear message, and nothing is saved.
+- Dropping the same file twice by accident only adds it once.
+- If a file is dropped outside a drop area, the browser doesn't open it and leave the app. A short hint appears instead.
+- Previews use temporary browser links that are released as soon as they are no longer shown.
+- No database changes were needed for this phase.
+
 ## Environment variables
 
 | Where | Name | Needed for |
@@ -208,6 +233,21 @@ Never put the Supabase **service_role** key or the Spotify **Client Secret** in 
 - Migrations 005 and 006 on Postgres, including re-runs. Spotify tokens are unreadable by signed-in users.
 - The Edge Function passes Deno's type check and answers correctly when unconfigured (503) and when unauthenticated (401).
 
+**Phase 4, tested here** (by script, with real `DataTransfer` drag events carrying real image files):
+- Dropping several photos on an empty goal, then replacing the main photo (the photo count stays the same and the old file is swapped).
+- Dropping onto a Pinterest card, a Bingo square and the Memory Wall (3 files make 3 memories).
+- Replacing a memory's photo (the caption is kept).
+- The home photo and a board cover dropped from the home page.
+- The Our First Home gallery (with the selected room kept) and a wishlist item.
+- The Timeline form (2 photos), the Dream Jar form and a manual song cover.
+- A `.txt` file is refused with a message, and nothing is saved.
+- The same file dropped twice at once is saved once.
+- A drop outside any area doesn't navigate away.
+- Everything is still there after a reload.
+- As Paige in dark mode, with highlight screenshots in light and dark.
+- On a 375 px touch screen, the "Add photos" button still opens the file picker (accepting images and HEIC, multiple), with no overflow.
+- Wheel scrolling still works, and there were no console errors.
+
 **Not tested here** (no access to your Supabase project, a real Spotify app or a real iPhone):
 - The real Spotify login, search and playlist sync.
 - Real logins.
@@ -215,12 +255,12 @@ Never put the Supabase **service_role** key or the Spotify **Client Secret** in 
 - Signed photo links.
 - Storage uploads and deletions.
 - Safari's own behaviour on a real iPhone.
+- Drag-and-drop from a real desktop (only simulated drag events were used here; Chrome, Safari and Firefox all send the same events).
 
 Please check these in your first session. Here's a 2-minute test: sign in on both phones, then add a goal on one and watch it appear on the other. Then lock one phone for a minute, unlock it and edit something. The app re-fetches everything and rebuilds the realtime connection when it comes back to the foreground.
 
 ## Not included / ideas for later
 
-- **Dark mode** was left out on purpose to protect the paper-and-ink look. The colour system uses CSS variables, so it could be added later.
 - **Push notifications** are not included. The spec asked for nothing disruptive, so updates show up quietly in the activity feed instead.
 - **Offline editing** is not supported. The app shell loads offline, but changes need a connection.
 - In the Pinterest board, sticky notes sit *between* goals in the board's order (move them with **Arrange**). They can't be dragged to free x/y positions, which wouldn't survive switching between phone and desktop layouts.

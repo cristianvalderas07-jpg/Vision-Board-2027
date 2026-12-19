@@ -7,11 +7,14 @@ import { ProgressBar } from '../components/ui'
 import { ThemeOrnament, Dragonfly } from '../components/Illustrations'
 import { BadgeArt } from '../components/BadgeArt'
 import { BADGES } from '../lib/achievements'
+import { DropZone } from '../components/DropZone'
+import { useBoardCover } from '../store/imageActions'
 import { pct } from '../lib/utils'
 import type { Theme } from '../lib/types'
 
 export default function Home() {
   const { db, board, boardLabel } = useData()
+  const boardCover = useBoardCover()
   const stats = (t: Theme) => {
     const b = board(t)
     const objs = b ? db.objectives.filter((o) => o.board_id === b.id) : []
@@ -49,9 +52,9 @@ export default function Home() {
                 className="group relative w-[82%] shrink-0 snap-center animate-rise bg-card text-ink shadow-paper transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:w-[60%] md:w-auto"
                 style={{ animationDelay: `${k * 80}ms` }}
               >
-                <div className="h-44 md:h-52">
+                <DropZone onFiles={([f]) => b && boardCover(b, f)} multiple={false} replace={!!b?.cover_path} label="Drop to set this cover" className="h-44 md:h-52">
                   <BoardCover theme={t} />
-                </div>
+                </DropZone>
                 <div className="relative p-5">
                   <div className="absolute -top-6 right-4 flex h-12 w-12 items-center justify-center rounded-full border border-line bg-card text-accent shadow-paper">
                     <ThemeOrnament theme={t} size={26} />

@@ -3,9 +3,13 @@ import { useSearchParams, Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, Trash2, Plus, X, Loader2, Check } from 'lucide-react'
 import { useData } from '../store/data'
 import { play } from '../lib/sound'
-import { useToast } from '../store/toast'
 import { Sheet, StoredImage, UploadButton, EmptyState, AutoText, ProgressBar, useConfirm, fireConfetti } from '../components/ui'
 import { Lightbox } from '../components/Lightbox'
+import { DropZone, useFileDrop, DropOverlay } from '../components/DropZone'
+import { useUploads } from '../store/uploads'
+import { must } from '../store/imageActions'
+import { SingleImageField } from '../components/ImageFields'
+import { backend } from '../lib/backend'
 import { HomeArch, Leaf, Sprig } from '../components/Illustrations'
 import type { HomeCategory, HomeInspiration, HomeItem, HomeStatus, Priority } from '../lib/types'
 import { PRIORITY_LABEL } from '../lib/types'
@@ -108,28 +112,36 @@ export default function OurHome() {
 
 // ------------------------------------------------------------------ A. inspiration
 function Inspiration() {
-  const { db, insert, upload, log } = useData()
-  const toast = useToast()
+  const { db, insert, update, log } = useData()
   const [room, setRoom] = useState<string>('all')
   const [busy, setBusy] = useState<string | null>(null)
   const [view, setView] = useState<number | null>(null)
   const [edit, setEdit] = useState<HomeInspiration | null>(null)
   const list = db.home_inspiration.filter((i) => room === 'all' || i.room === room).sort((a, b) => b.position - a.position)
 
+  const { run } = useUploads()
+  const targetRoom = room === 'all' ? 'living' : room
   const add = async (files: File[]) => {
-    try {
-      let pos = Math.max(0, ...db.home_inspiration.map((i) => i.position))
-      for (let k = 0; k < files.length; k++) {
-        setBusy(files.length > 1 ? `${k + 1} of ${files.length}…` : 'Uploading…')
-        const up = await upload(files[k], 'home')
-        await insert('home_inspiration', { room: room === 'all' ? 'living' : room, path: up.path, width: up.width, height: up.height, position: ++pos })
-      }
-      log('added', 'home', `added ${files.length > 1 ? `${files.length} home inspiration photos` : 'a home inspiration photo'}`, null, 'shared')
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    setBusy(files.length > 1 ? `Uploading ${files.length}…` : 'Uploading…')
+    const base = Math.max(0, ...db.home_inspiration.map((i) => i.position))
+    const r = await run(files, {
+      folder: 'home',
+      label: ROOMS.find((x) => x.v === targetRoom)?.l,
+      commit: async (up, _f, i) => must(await insert('home_inspiration', { room: targetRoom, path: up.path, width: up.width, height: up.height, position: base + i + 1 })),
+    })
+    setBusy(null)
+    if (r.ok) log('added', 'home', `added ${r.ok > 1 ? `${r.ok} home inspiration photos` : 'a home inspiration photo'}`, null, 'shared')
+  }
+  const replace = (im: HomeInspiration, file: File) => {
+    const old = im.path
+    return run([file], {
+      folder: 'home',
+      label: 'Home photo replaced',
+      commit: async (up) => {
+        await update('home_inspiration', im.id, { path: up.path, width: up.width, height: up.height })
+        setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+      },
+    })
   }
   return (
     <div>
@@ -146,15 +158,18 @@ function Inspiration() {
           </button>
         ))}
       </div>
+      <DropZone onFiles={add} multiple label={`Drop to add to ${ROOMS.find((x) => x.v === targetRoom)?.l.toLowerCase()}`} className="min-h-[220px] rounded-md">
       {!list.length ? (
-        <EmptyState art={<HomeArch size={60} />} title="Start the home moodboard" body="Screenshots, magazine pages, that café with the perfect lamp — collect everything that feels like “us at home”." />
+        <EmptyState art={<HomeArch size={60} />} title="Start the home moodboard" body="Screenshots, magazine pages, that café with the perfect lamp — collect everything that feels like “us at home”. You can drag photos straight in from your computer." />
       ) : (
         <div className="masonry">
           {list.map((im, i) => (
             <figure key={im.id} className={cx('group relative bg-card shadow-paper', i % 3 === 1 ? 'polaroid' : 'p-0')}>
-              <button className="block w-full" onClick={() => setView(i)} aria-label="View full screen">
-                <StoredImage path={im.path} ratio={Math.min(1.5, Math.max(0.65, (im.height ?? 1) / (im.width ?? 1)))} />
-              </button>
+              <DropZone onFiles={([f]) => replace(im, f)} multiple={false} replace compact>
+                <button className="block w-full" onClick={() => setView(i)} aria-label="View full screen">
+                  <StoredImage path={im.path} ratio={Math.min(1.5, Math.max(0.65, (im.height ?? 1) / (im.width ?? 1)))} />
+                </button>
+              </DropZone>
               <figcaption className={cx('flex items-start gap-2', i % 3 === 1 ? 'absolute inset-x-2 bottom-1.5' : 'px-3 py-2')}>
                 <div className="min-w-0 flex-1">
                   {im.caption && <div className="hand truncate text-[21px] leading-tight text-[#3a332c]">{im.caption}</div>}
@@ -168,6 +183,7 @@ function Inspiration() {
           ))}
         </div>
       )}
+      </DropZone>
       <Lightbox images={list.map((im) => ({ path: im.path, caption: im.caption, note: im.note, title: ROOMS.find((r) => r.v === im.room)?.l }))} index={view} onClose={() => setView(null)} />
       <InspirationSheet item={edit} onClose={() => setEdit(null)} />
     </div>
@@ -244,7 +260,7 @@ function Wishlist() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((it) => (
-            <button key={it.id} onClick={() => setEdit(it)} className={cx('group flex gap-3 bg-card p-3 text-left shadow-paper transition hover:-translate-y-0.5 hover:shadow-lift', it.status === 'purchased' && 'opacity-80')}>
+            <WishCard key={it.id} it={it} onOpen={() => setEdit(it)}>
               {it.image_path ? (
                 <StoredImage path={it.image_path} className="h-24 w-24 shrink-0" />
               ) : (
@@ -262,7 +278,7 @@ function Wishlist() {
                   {it.priority === 'high' && <span className="text-[10.5px] font-medium text-stamp">High priority</span>}
                 </div>
               </div>
-            </button>
+            </WishCard>
           ))}
         </div>
       )}
@@ -281,8 +297,7 @@ function ItemSheet({ value, onClose }: { value: HomeItem | 'new' | null; onClose
 }
 
 function ItemForm({ it, onDone }: { it: HomeItem | null; onDone: () => void }) {
-  const { db, insert, update, upload, removeWithUndo, log, user } = useData()
-  const toast = useToast()
+  const { db, insert, update, removeWithUndo, log, user } = useData()
   const confirm = useConfirm()
   const [f, setF] = useState({
     name: it?.name ?? '',
@@ -379,31 +394,7 @@ function ItemForm({ it, onDone }: { it: HomeItem | null; onDone: () => void }) {
       </div>
       <div>
         <label className="label">Image</label>
-        <div className="flex items-center gap-2">
-          {f.image_path && (
-            <div className="relative h-16 w-16">
-              <StoredImage path={f.image_path} className="h-full w-full rounded-sm" />
-              <button type="button" aria-label="Remove image" className="absolute right-0.5 top-0.5 rounded-full bg-black/55 p-0.5 text-white" onClick={() => set({ image_path: null })}>
-                <X size={12} />
-              </button>
-            </div>
-          )}
-          <UploadButton
-            busy={busy}
-            onFiles={async ([file]) => {
-              setBusy(true)
-              try {
-                set({ image_path: (await upload(file, 'home')).path })
-              } catch (e: any) {
-                toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {f.image_path ? 'Replace' : 'Add image'}
-          </UploadButton>
-        </div>
+        <SingleImageField value={f.image_path} onChange={(image_path) => set({ image_path })} folder="home" label="Home item" onBusy={setBusy} />
       </div>
       <div className="flex gap-2 pt-1">
         {it && (
@@ -425,6 +416,32 @@ function ItemForm({ it, onDone }: { it: HomeItem | null; onDone: () => void }) {
         </button>
       </div>
     </form>
+  )
+}
+
+/** A wishlist card — drop a photo on it to give the item an image (or replace it) */
+function WishCard({ it, onOpen, children }: { it: HomeItem; onOpen: () => void; children: React.ReactNode }) {
+  const { update } = useData()
+  const { run } = useUploads()
+  const drop = useFileDrop({
+    multiple: false,
+    onFiles: ([file]) => {
+      const old = it.image_path
+      run([file], {
+        folder: 'home',
+        label: it.name,
+        commit: async (up) => {
+          await update('home_items', it.id, { image_path: up.path })
+          if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+        },
+      })
+    },
+  })
+  return (
+    <button {...drop.handlers} onClick={onOpen} className={cx('group relative flex gap-3 bg-card p-3 text-left shadow-paper transition hover:-translate-y-0.5 hover:shadow-lift', it.status === 'purchased' && 'opacity-80')}>
+      {children}
+      {drop.over && <DropOverlay replace={!!it.image_path} compact label={it.image_path ? 'Drop to replace the photo' : 'Drop a photo of it'} />}
+    </button>
   )
 }
 

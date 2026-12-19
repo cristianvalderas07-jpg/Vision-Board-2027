@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader2, X } from 'lucide-react'
-import { useData } from '../store/data'
 import { useObjectiveActions } from '../store/objectives'
 import { useToast } from '../store/toast'
 import { Sheet, UploadButton } from './ui'
+import { DropZone } from './DropZone'
+import { useUploads } from '../store/uploads'
+import { useGoalImages } from '../store/imageActions'
 import { StatusPicker, CategorySelect, StickerPicker } from './ObjectiveFields'
 import type { Board, Status } from '../lib/types'
 
 export function NewObjective({ board, open, onClose, onCreated }: { board: Board; open: boolean; onClose: () => void; onCreated?: (id: string) => void }) {
-  const { insert, upload } = useData()
   const { createObjective } = useObjectiveActions()
+  const { accept } = useUploads()
+  const goalImages = useGoalImages()
   const toast = useToast()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -18,6 +21,9 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
   const [sticker, setSticker] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
+  // previews for the chosen photos — created once per file and released afterwards
+  const previews = useMemo(() => files.map((f) => (/image\/(jpeg|png|webp|gif|avif)/.test(f.type) ? URL.createObjectURL(f) : null)), [files])
+  useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews])
 
   const reset = () => {
     setTitle('')
@@ -39,17 +45,8 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
         sticker,
         ...(status === 'completed' ? { completed_at: new Date().toISOString() } : {}),
       })
-      if (row && files.length) {
-        let pos = 0
-        for (const f of files) {
-          try {
-            const up = await upload(f, `objectives/${row.id}`)
-            await insert('objective_images', { objective_id: row.id, path: up.path, width: up.width, height: up.height, position: ++pos })
-          } catch (e: any) {
-            toast.show(e?.message ?? 'An image failed to upload', { tone: 'error' })
-          }
-        }
-      }
+      // photos upload in the background (with progress), the sheet can close straight away
+      if (row && files.length) goalImages.add(row, files)
       reset()
       if (!again) {
         onClose()
@@ -101,19 +98,22 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
         </div>
         <div>
           <span className="label">Inspiration images</span>
-          <div className="flex flex-wrap items-center gap-2">
+          <DropZone onFiles={(f) => setFiles((x) => [...x, ...accept(f)])} multiple className="rounded-sm">
+          <div className="flex min-h-[84px] flex-wrap items-center gap-2 rounded-sm border border-dashed border-line p-2">
             {files.map((f, i) => (
-              <div key={i} className="relative h-16 w-16 overflow-hidden rounded-sm bg-soft">
-                <img src={URL.createObjectURL(f)} alt="" className="h-full w-full object-cover" />
+              <div key={`${f.name}-${i}`} className="relative h-16 w-16 overflow-hidden rounded-sm bg-soft" title={f.name}>
+                {previews[i] && <img src={previews[i]!} alt="" className="h-full w-full object-cover" />}
                 <button type="button" aria-label="Remove" className="absolute right-0.5 top-0.5 rounded-full bg-black/55 p-0.5 text-white" onClick={() => setFiles((x) => x.filter((_, k) => k !== i))}>
                   <X size={12} />
                 </button>
               </div>
             ))}
-            <UploadButton multiple onFiles={(f) => setFiles((x) => [...x, ...f])}>
+            <UploadButton multiple onFiles={(f) => setFiles((x) => [...x, ...accept(f)])}>
               {files.length ? 'More' : 'Add photos'}
             </UploadButton>
+            <span className="hidden text-[11px] text-ink-soft md:inline">or drag photos here</span>
           </div>
+          </DropZone>
         </div>
         <div>
           <span className="label">Sticker</span>

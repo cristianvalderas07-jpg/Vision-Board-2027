@@ -7,6 +7,8 @@ import { useData } from '../store/data'
 import { useObjectiveActions } from '../store/objectives'
 import { StoredImage, EmptyState, Avatar, AutoText, useConfirm } from '../components/ui'
 import { Lightbox, type LightboxImage } from '../components/Lightbox'
+import { useFileDrop, DropOverlay } from '../components/DropZone'
+import { useGoalImages } from '../store/imageActions'
 import { Stamp, Sticker, ThemeOrnament } from '../components/Illustrations'
 import { StatusPill } from '../components/ObjectiveFields'
 import { STATUSES, STATUS_LABEL, PRIORITY_LABEL, type Board, type Objective, type ObjectiveImage, type Priority, type Status, type StickyNote, type NoteColor } from '../lib/types'
@@ -237,6 +239,8 @@ export function PinView({ board, objectives, onOpen, onAdd }: { board: Board; ob
 function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective; images: ObjectiveImage[]; category?: string; onOpen: () => void; onImage: (i: number) => void; index: number }) {
   const { db } = useData()
   const { toggleFeatured } = useObjectiveActions()
+  const goalImages = useGoalImages()
+  const drop = useFileDrop({ onFiles: (files) => goalImages.add(o, files) })
   const h = hash(o.id)
   const done = o.status === 'completed'
   const tilt = ['rotate-0', 'rotate-[0.5deg]', '-rotate-[0.4deg]', 'rotate-0'][h % 4]
@@ -252,6 +256,7 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
 
   return (
     <article
+      {...drop.handlers}
       onClick={onOpen}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), onOpen())}
       tabIndex={0}
@@ -261,6 +266,7 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
       style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
     >
       {h % 4 === 0 && <span className="tape -top-3 left-1/2 z-10 -translate-x-1/2 rotate-[-3deg]" />}
+      {drop.over && <DropOverlay multiple label={images.length ? 'Drop to add to this goal' : 'Drop to add a photo'} />}
       <button
         type="button"
         onClick={(e) => (e.stopPropagation(), toggleFeatured(o))}
@@ -466,13 +472,22 @@ export function MoodboardView({ objectives, onOpen }: { objectives: Objective[];
       </div>
       <div className="[column-gap:6px] [columns:2_140px] sm:[columns:3_200px] lg:[columns:5_200px]">
         {all.map((im, i) => (
-          <button key={im.path + i} onClick={() => setIndex(i)} className="group relative mb-[6px] block w-full break-inside-avoid overflow-hidden" aria-label={`${im.title} — view photo`}>
-            <StoredImage path={im.path} ratio={Math.min(1.6, Math.max(0.6, im.h / im.w))} className={cx('transition duration-700 group-hover:scale-[1.04]', im.done && 'saturate-[.75]')} />
-            <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2.5 pt-8 text-left font-serif text-sm text-white opacity-0 transition group-hover:opacity-100">{im.title}</span>
-          </button>
+          <MoodTile key={im.path + i} im={im} goal={ordered.find((o) => o.id === im.goalId)!} onClick={() => setIndex(i)} />
         ))}
       </div>
       <Lightbox images={all} index={index} onClose={() => setIndex(null)} onOpenGoal={onOpen} />
     </div>
+  )
+}
+
+function MoodTile({ im, goal, onClick }: { im: LightboxImage & { w: number; h: number; done: boolean }; goal: Objective; onClick: () => void }) {
+  const goalImages = useGoalImages()
+  const drop = useFileDrop({ onFiles: (files) => goalImages.add(goal, files) })
+  return (
+    <button {...drop.handlers} onClick={onClick} className="group relative mb-[6px] block w-full break-inside-avoid overflow-hidden" aria-label={`${im.title} — view photo`}>
+      <StoredImage path={im.path} ratio={Math.min(1.6, Math.max(0.6, im.h / im.w))} className={cx('transition duration-700 group-hover:scale-[1.04]', im.done && 'saturate-[.75]')} />
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2.5 pt-8 text-left font-serif text-sm text-white opacity-0 transition group-hover:opacity-100">{im.title}</span>
+      {drop.over && <DropOverlay multiple compact label={`Add to “${goal.title}”`} />}
+    </button>
   )
 }

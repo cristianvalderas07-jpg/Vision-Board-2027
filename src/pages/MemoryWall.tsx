@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Trash2, ArrowDownUp } from 'lucide-react'
 import { useData } from '../store/data'
-import { useToast } from '../store/toast'
 import { PageHeader, ScopeChips } from '../components/PageHeader'
 import { Sheet, StoredImage, UploadButton, EmptyState, AutoText, useConfirm } from '../components/ui'
 import { Frog } from '../components/Illustrations'
 import { SongsForMemory } from './soundtrack/Remind'
+import { DropZone } from '../components/DropZone'
+import { useAddMemories, useReplaceMemoryPhoto } from '../store/imageActions'
 import { Music } from 'lucide-react'
 import type { Memory, Theme } from '../lib/types'
-import { fmtDate, todayISO, cx } from '../lib/utils'
+import { fmtDate, cx } from '../lib/utils'
 
 export default function MemoryWall() {
-  const { db, insert, upload, log, nameOf } = useData()
-  const toast = useToast()
+  const { db, nameOf } = useData()
   const [scope, setScope] = useState<Theme | 'all'>('all')
   const [tag, setTag] = useState<string | null>(null)
   const [newestFirst, setNewestFirst] = useState(true)
@@ -33,21 +33,12 @@ export default function MemoryWall() {
     return [...m.entries()]
   }, [list])
 
+  const addMemories = useAddMemories()
   const add = async (files: File[]) => {
-    let last: Memory | null = null
-    try {
-      for (let i = 0; i < files.length; i++) {
-        setBusy(files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…')
-        const up = await upload(files[i], 'memories')
-        last = await insert('memories', { path: up.path, width: up.width, height: up.height, memory_date: todayISO(), scope: scope === 'all' ? 'shared' : scope, tags: [], in_wrapped: false })
-      }
-      log('added', 'memory', files.length > 1 ? `added ${files.length} memories` : 'added a memory', last?.id, scope === 'all' ? 'shared' : scope)
-      if (files.length === 1 && last) setOpen(last.id)
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    setBusy(files.length > 1 ? `Uploading ${files.length}…` : 'Uploading…')
+    const r = await addMemories(files, scope === 'all' ? 'shared' : scope)
+    setBusy(null)
+    if (r.created.length === 1 && files.length === 1) setOpen(r.created[0].id)
   }
 
   return (
@@ -81,6 +72,7 @@ export default function MemoryWall() {
           </div>
         )}
 
+        <DropZone onFiles={add} multiple label="Drop photos to add memories" className="mt-2 min-h-[240px] rounded-md">
         {!list.length ? (
           <EmptyState
             art={<div className="polaroid w-28 rotate-[-4deg]"><div className="aspect-square bg-soft" /></div>}
@@ -123,6 +115,8 @@ export default function MemoryWall() {
             </section>
           ))
         )}
+        </DropZone>
+        <p className="mt-6 hidden text-center text-xs text-ink-soft md:block">Tip: drag photos from your computer anywhere onto the wall.</p>
       </div>
       <MemorySheet id={open} onClose={() => setOpen(null)} nameOf={nameOf} />
     </div>
@@ -132,13 +126,16 @@ export default function MemoryWall() {
 function MemorySheet({ id, onClose, nameOf }: { id: string | null; onClose: () => void; nameOf: (id: string | null) => string }) {
   const { db, update, removeWithUndo } = useData()
   const confirm = useConfirm()
+  const replacePhoto = useReplaceMemoryPhoto()
   const m = db.memories.find((x) => x.id === id)
   return (
     <Sheet open={!!m} onClose={onClose} theme="shared" eyebrow={m ? `Added by ${nameOf(m.created_by)}` : ''} title={m ? fmtDate(m.memory_date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}>
       {m && (
         <div className="space-y-4 pt-1">
           <div className="polaroid rotate-[-0.8deg]">
-            <StoredImage path={m.path} ratio={Math.min(1.3, Math.max(0.6, (m.height ?? 1) / (m.width ?? 1)))} />
+            <DropZone onFiles={([f]) => replacePhoto(m, f)} multiple={false} replace label="Drop to replace this photo">
+              <StoredImage path={m.path} ratio={Math.min(1.3, Math.max(0.6, (m.height ?? 1) / (m.width ?? 1)))} />
+            </DropZone>
             <AutoText value={m.caption} onSave={(v) => update('memories', m.id, { caption: v || null })} placeholder="Write a caption…" className="mt-2 w-full bg-transparent text-center font-hand text-[24px] leading-none text-[#3a332c] outline-none placeholder:text-[#3a332c]/35" ariaLabel="Caption" />
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -4,6 +4,7 @@ import { DataProvider, useData } from './store/data'
 import { ToastProvider } from './store/toast'
 import { CelebrationProvider } from './store/celebrate'
 import { PrefsProvider } from './store/prefs'
+import { UploadProvider } from './store/uploads'
 import { ConfirmProvider, PageLoader } from './components/ui'
 import { Layout } from './components/Layout'
 import { backend } from './lib/backend'
@@ -37,9 +38,11 @@ export default function App() {
       <ConfirmProvider>
         <DataProvider>
           <PrefsProvider>
-            <CelebrationProvider>
-              <Gate />
-            </CelebrationProvider>
+            <UploadProvider>
+              <CelebrationProvider>
+                <Gate />
+              </CelebrationProvider>
+            </UploadProvider>
           </PrefsProvider>
         </DataProvider>
       </ConfirmProvider>

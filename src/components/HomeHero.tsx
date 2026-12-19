@@ -5,6 +5,8 @@ import { useData } from '../store/data'
 import { useToast } from '../store/toast'
 import { AutoText, StoredImage, UploadButton, Sheet } from './ui'
 import { NewObjective } from './NewObjective'
+import { DropZone } from './DropZone'
+import { useHomePhoto, useAddMemories } from '../store/imageActions'
 import { Countdown } from './HomeBits'
 import { Ticket, Sunflower, Dragonfly, Football } from './Illustrations'
 import { fmtDate, greeting, todayISO, cx } from '../lib/utils'
@@ -54,22 +56,16 @@ export function HomeHero() {
 }
 
 function OurPhoto() {
-  const { setting, saveSetting, upload, missing, ownerOf, log } = useData()
-  const toast = useToast()
+  const { setting, missing, ownerOf } = useData()
   const [busy, setBusy] = useState(false)
+  const homePhoto = useHomePhoto()
   const path = setting<string | null>('home_photo', null)
   const names = [ownerOf('blue')?.display_name ?? 'Cristian', ownerOf('green')?.display_name ?? 'Paige'].join(' & ')
+  const canEdit = !missing.has('app_settings')
   const onFiles = async ([f]: File[]) => {
     setBusy(true)
-    try {
-      const up = await upload(f, 'home')
-      await saveSetting('home_photo', up.path)
-      log('photo', 'home', 'changed our photo on the cover')
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
+    await homePhoto(f)
+    setBusy(false)
   }
   return (
     <div className="relative mx-auto max-w-[420px] md:mt-4">
@@ -77,18 +73,21 @@ function OurPhoto() {
       <Sunflower size={58} className="absolute -bottom-6 -right-3 z-10 rotate-12" />
       <Dragonfly size={40} className="absolute -right-4 top-10 z-10 rotate-[30deg] text-forest/70" />
       <div className="polaroid relative rotate-[2.2deg] p-3 pb-14 transition duration-500 hover:rotate-[1deg]">
-        <span className="tape -top-3 left-1/2 -translate-x-1/2 rotate-[-4deg]" />
-        {path ? (
-          <StoredImage path={path} ratio={1.18} alt="Us" className="film" />
-        ) : (
-          <div className="flex aspect-[1/1.18] flex-col items-center justify-center gap-3 bg-[#EEE7DA] px-6 text-center text-[#5c544b]">
-            <Camera size={34} strokeWidth={1.2} />
-            <p className="hand text-2xl leading-tight">A photo of the two of us goes here</p>
-          </div>
-        )}
+        <span className="tape -top-3 left-1/2 z-10 -translate-x-1/2 rotate-[-4deg]" />
+        <DropZone onFiles={onFiles} multiple={false} replace={!!path} disabled={!canEdit} label={path ? 'Drop to replace our photo' : 'Drop our photo here'}>
+          {path ? (
+            <StoredImage path={path} ratio={1.18} alt="Us" className="film" />
+          ) : (
+            <div className="flex aspect-[1/1.18] flex-col items-center justify-center gap-3 bg-[#EEE7DA] px-6 text-center text-[#5c544b]">
+              <Camera size={34} strokeWidth={1.2} />
+              <p className="hand text-2xl leading-tight">A photo of the two of us goes here</p>
+              <p className="hidden text-xs md:block">Drag one in from your computer</p>
+            </div>
+          )}
+        </DropZone>
         <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
           <span className="hand truncate text-[26px] leading-none text-[#3a332c]">{names}, 2027</span>
-          {!missing.has('app_settings') && (
+          {canEdit && (
             <UploadButton onFiles={onFiles} busy={busy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#2A2622]/85 px-3 text-xs text-cream hover:bg-[#2A2622]">
               {path ? 'Replace' : 'Add photo'}
             </UploadButton>
@@ -143,7 +142,7 @@ export function NextMilestone() {
 
 // ------------------------------------------------------------------ quick actions
 export function QuickActions() {
-  const { me, board, insert, upload, log, db } = useData()
+  const { me, board, insert, log, db } = useData()
   const toast = useToast()
   const [goalFor, setGoalFor] = useState<Theme | null>(null)
   const [bucket, setBucket] = useState(false)
@@ -153,20 +152,12 @@ export function QuickActions() {
   const ours = board('shared')
   const target = goalFor ? board(goalFor) : undefined
 
+  const addMemories = useAddMemories()
   const uploadMemories = async (files: File[]) => {
     setBusy(true)
-    try {
-      for (const f of files) {
-        const up = await upload(f, 'memories')
-        await insert('memories', { path: up.path, width: up.width, height: up.height, memory_date: todayISO(), scope: 'shared', tags: [], in_wrapped: false })
-      }
-      log('added', 'memory', files.length > 1 ? `added ${files.length} memories` : 'added a memory', null, 'shared')
-      toast.show(files.length > 1 ? `${files.length} memories added to the wall` : 'Memory added to the wall')
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
+    const r = await addMemories(files, 'shared')
+    setBusy(false)
+    if (r.ok) toast.show(r.ok > 1 ? `${r.ok} memories added to the wall` : 'Memory added to the wall')
   }
   const btn = 'flex min-h-[64px] items-center gap-3 bg-card px-4 py-3 text-left text-[14px] font-medium shadow-paper transition hover:-translate-y-0.5 hover:shadow-lift active:scale-[.98]'
   return (
@@ -184,12 +175,14 @@ export function QuickActions() {
           </span>
           Add a shared goal
         </button>
-        <UploadButton multiple onFiles={uploadMemories} busy={busy} className={btn} icon={false}>
-          <span className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8A1F3B] text-white">
-            <ImagePlus size={16} />
-          </span>
-          Upload a memory
-        </UploadButton>
+        <DropZone onFiles={uploadMemories} multiple compact label="Drop to add memories" className="grid">
+          <UploadButton multiple onFiles={uploadMemories} busy={busy} className={btn} icon={false}>
+            <span className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8A1F3B] text-white">
+              <ImagePlus size={16} />
+            </span>
+            Upload a memory
+          </UploadButton>
+        </DropZone>
         <button className={btn} onClick={() => setBucket(true)}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sunflower text-[#3a2a07]">
             <ListPlus size={17} />

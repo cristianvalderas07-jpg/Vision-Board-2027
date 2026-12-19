@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, RefreshCw, Trash2, RotateCcw, Pin, Maximize2, Grid2x2 } from 'lucide-react'
 import { Lightbox } from './Lightbox'
+import { DropZone } from './DropZone'
+import { useGoalImages } from '../store/imageActions'
+import { ACCEPT } from '../lib/files'
 import { boardCards, cardState, emptySlots } from '../lib/bingo'
 import { useData } from '../store/data'
 import { useObjectiveActions } from '../store/objectives'
 import { useToast } from '../store/toast'
-import { backend } from '../lib/backend'
 import { Sheet, StoredImage, UploadButton, AutoText, useConfirm, Avatar } from './ui'
 import { StatusPicker, CategorySelect, StickerPicker } from './ObjectiveFields'
 import { Stamp, Sticker } from './Illustrations'
@@ -218,8 +220,7 @@ function Meta({ o }: { o: Objective }) {
 
 // ------------------------------------------------------------------ images
 function ImageManager({ o }: { o: Objective }) {
-  const { db, insert, update, upload, removeWithUndo, log } = useData()
-  const toast = useToast()
+  const { db, update, removeWithUndo } = useData()
   const confirm = useConfirm()
   const imgs = db.objective_images.filter((i) => i.objective_id === o.id).sort((a, b) => a.position - b.position)
   const [sel, setSel] = useState(0)
@@ -227,37 +228,18 @@ function ImageManager({ o }: { o: Objective }) {
   const [viewing, setViewing] = useState<number | null>(null)
   const replaceRef = useRef<HTMLInputElement>(null)
   const cur = imgs[Math.min(sel, imgs.length - 1)]
-  const scope = db.boards.find((b) => b.id === o.board_id)?.theme
-
+  const goalImages = useGoalImages()
   const add = async (files: File[]) => {
     setBusy(true)
-    try {
-      let pos = imgs.at(-1)?.position ?? 0
-      for (const f of files) {
-        const up = await upload(f, `objectives/${o.id}`)
-        await insert('objective_images', { objective_id: o.id, path: up.path, width: up.width, height: up.height, position: ++pos })
-      }
-      setSel(imgs.length)
-      log('uploaded', 'image', `added ${files.length > 1 ? `${files.length} inspiration images` : 'a new inspiration image'} to “${o.title}”`, o.id, scope)
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
+    const before = imgs.length
+    const r = await goalImages.add(o, files)
+    if (r.ok) setSel(before)
+    setBusy(false)
   }
-
   const replace = async (file: File, im: ObjectiveImage) => {
     setBusy(true)
-    try {
-      const up = await upload(file, `objectives/${o.id}`)
-      const old = im.path
-      await update('objective_images', im.id, { path: up.path, width: up.width, height: up.height })
-      setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
-    } catch (e: any) {
-      toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
+    await goalImages.replace(o, im, file)
+    setBusy(false)
   }
 
   const move = (im: ObjectiveImage, dir: -1 | 1) => {
@@ -271,23 +253,28 @@ function ImageManager({ o }: { o: Objective }) {
 
   if (!imgs.length)
     return (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-sm border border-dashed border-line bg-card/60 px-4 py-8 text-center">
-        <Sticker name={o.sticker ?? 'sparkles'} size={34} className="text-accent" />
-        <p className="hand text-xl text-ink-soft">Pin some inspiration here</p>
-        <UploadButton onFiles={add} multiple busy={busy}>
-          Add photos
-        </UploadButton>
-      </div>
+      <DropZone onFiles={add} multiple className="rounded-sm">
+        <div className="flex flex-col items-center justify-center gap-3 rounded-sm border border-dashed border-line bg-card/60 px-4 py-8 text-center">
+          <Sticker name={o.sticker ?? 'sparkles'} size={34} className="text-accent" />
+          <p className="hand text-xl text-ink-soft">Pin some inspiration here</p>
+          <UploadButton onFiles={add} multiple busy={busy}>
+            Add photos
+          </UploadButton>
+          <p className="hidden text-[11px] text-ink-soft md:block">or drag photos here from your computer</p>
+        </div>
+      </DropZone>
     )
 
   return (
     <div>
       <div className="relative">
         <div className="polaroid rotate-[-0.6deg]">
-          <button type="button" className="group relative block w-full" onClick={() => setViewing(imgs.indexOf(cur))} aria-label="View full screen">
-            <StoredImage path={cur.path} ratio={Math.min(1.1, Math.max(0.6, (cur.height ?? 3) / (cur.width ?? 4)))} className="max-h-[52vh]" />
-            <Maximize2 size={26} className="absolute bottom-2 right-2 rounded-full bg-black/40 p-1.5 text-white" />
-          </button>
+          <DropZone onFiles={([f]) => replace(f, cur)} multiple={false} replace label="Drop to replace this photo">
+            <button type="button" className="group relative block w-full" onClick={() => setViewing(imgs.indexOf(cur))} aria-label="View full screen">
+              <StoredImage path={cur.path} ratio={Math.min(1.1, Math.max(0.6, (cur.height ?? 3) / (cur.width ?? 4)))} className="max-h-[52vh]" />
+              <Maximize2 size={26} className="absolute bottom-2 right-2 rounded-full bg-black/40 p-1.5 text-white" />
+            </button>
+          </DropZone>
           <AutoText
             value={cur.caption}
             onSave={(v) => update('objective_images', cur.id, { caption: v || null })}
@@ -311,7 +298,7 @@ function ImageManager({ o }: { o: Objective }) {
         <button className="btn-icon" aria-label="Move later" disabled={imgs.indexOf(cur) === imgs.length - 1} onClick={() => move(cur, 1)}>
           <ArrowRight size={17} />
         </button>
-        <input ref={replaceRef} type="file" accept="image/*,.heic,.heif" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) replace(f, cur) }} />
+        <input ref={replaceRef} type="file" accept={ACCEPT} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) replace(f, cur) }} />
         <button className="btn-icon" aria-label="Replace image" onClick={() => replaceRef.current?.click()}>
           <RefreshCw size={16} />
         </button>
@@ -326,12 +313,13 @@ function ImageManager({ o }: { o: Objective }) {
         >
           <Trash2 size={16} />
         </button>
-        <div className="ml-auto">
+        <DropZone onFiles={add} multiple compact label="Drop to add" className="ml-auto rounded-sm">
           <UploadButton onFiles={add} multiple busy={busy} className="btn-ghost min-h-[40px] px-3">
             Add
           </UploadButton>
-        </div>
+        </DropZone>
       </div>
+      <p className="mt-1 hidden text-[11px] text-ink-soft md:block">Drag photos onto the picture to replace it, or onto “Add” to add more.</p>
       <Lightbox images={imgs.map((im) => ({ path: im.path, caption: im.caption, note: im.note, title: o.title }))} index={viewing} onClose={() => setViewing(null)} />
       {imgs.length > 1 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1 no-scrollbar">

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Plus, Shuffle, Trash2, ListPlus, Loader2, X } from 'lucide-react'
+import { Plus, Shuffle, Trash2, ListPlus, Loader2 } from 'lucide-react'
 import { useData } from '../store/data'
 import { useToast } from '../store/toast'
 import { PageHeader } from '../components/PageHeader'
-import { Sheet, StoredImage, UploadButton, EmptyState, useConfirm, Avatar, fireConfetti } from '../components/ui'
+import { Sheet, StoredImage, EmptyState, useConfirm, Avatar, fireConfetti } from '../components/ui'
 import { Jar, Dragonfly } from '../components/Illustrations'
+import { SingleImageField } from '../components/ImageFields'
 import type { DreamItem } from '../lib/types'
 import { cx } from '../lib/utils'
 
@@ -133,8 +134,7 @@ function DreamSheet({ value, onClose }: { value: DreamItem | 'new' | null; onClo
 }
 
 function DreamForm({ d, onDone }: { d: DreamItem | null; onDone: () => void }) {
-  const { db, insert, update, upload, removeWithUndo, log } = useData()
-  const toast = useToast()
+  const { db, insert, update, removeWithUndo, log } = useData()
   const confirm = useConfirm()
   const [title, setTitle] = useState(d?.title ?? '')
   const [description, setDescription] = useState(d?.description ?? '')
@@ -174,31 +174,7 @@ function DreamForm({ d, onDone }: { d: DreamItem | null; onDone: () => void }) {
       </div>
       <div>
         <label className="label">Image (optional)</label>
-        <div className="flex items-center gap-2">
-          {image && (
-            <div className="relative h-16 w-16">
-              <StoredImage path={image} className="h-full w-full rounded-sm" />
-              <button type="button" aria-label="Remove image" className="absolute right-0.5 top-0.5 rounded-full bg-black/55 p-0.5 text-white" onClick={() => setImage(null)}>
-                <X size={12} />
-              </button>
-            </div>
-          )}
-          <UploadButton
-            busy={busy}
-            onFiles={async ([f]) => {
-              setBusy(true)
-              try {
-                setImage((await upload(f, 'dreams')).path)
-              } catch (e: any) {
-                toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {image ? 'Replace' : 'Add image'}
-          </UploadButton>
-        </div>
+        <SingleImageField value={image} onChange={setImage} folder="dreams" label="Dream jar" onBusy={setBusy} />
       </div>
       <div className="flex gap-2 pt-2">
         {d && (

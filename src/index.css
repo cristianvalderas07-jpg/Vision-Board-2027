@@ -317,6 +317,23 @@ html {
   margin-bottom: 1rem;
 }
 
+/* Drag & drop upload highlight — takes the colours of the section it's in */
+.drop-hl {
+  border: 2px dashed rgb(var(--accent));
+  background: linear-gradient(135deg, rgb(var(--accent) / 0.16), rgb(var(--drop2, var(--accent)) / 0.14));
+  backdrop-filter: blur(1.5px);
+}
+[data-theme='shared'],
+[data-theme='nest'] {
+  --drop2: var(--accent2); /* shared spaces: muted blue → sage */
+}
+[data-theme='green'] {
+  --drop2: 156 176 143; /* sage, not sunflower */
+}
+.dark .drop-hl {
+  background: linear-gradient(135deg, rgb(var(--accent) / 0.22), rgb(var(--drop2, var(--accent)) / 0.18));
+}
+
 /* 2027 Wrapped */
 .reveal {
   opacity: 0;

@@ -8,6 +8,8 @@ import { StoredImage, Sheet, EmptyState, useConfirm } from '../components/ui'
 import { Stamp, Sticker, ThemeOrnament } from '../components/Illustrations'
 import { BadgeArt } from '../components/BadgeArt'
 import { NewObjective } from '../components/NewObjective'
+import { useFileDrop, DropOverlay } from '../components/DropZone'
+import { useGoalImages } from '../store/imageActions'
 import { cardState, boardCards, centerSlot, emptySlots, type CardState } from '../lib/bingo'
 import { cx } from '../lib/utils'
 import type { Board, BingoCard, Objective } from '../lib/types'
@@ -316,8 +318,12 @@ function SquareFace({ o, n, imagePath, inLine }: { o: Objective; n: number; imag
 
 function Square({ o, n, imagePath, inLine, onClick }: { o: Objective; n: number; imagePath?: string; inLine: boolean; onClick: () => void }) {
   const done = o.status === 'completed'
+  const goalImages = useGoalImages()
+  // dropping a photo on a square gives that goal an image (it becomes the square's picture if it's the first)
+  const drop = useFileDrop({ onFiles: (files) => goalImages.add(o, files) })
   return (
     <button
+      {...drop.handlers}
       onClick={onClick}
       className={cx(
         'group relative flex aspect-square flex-col overflow-hidden p-1.5 text-left transition duration-200 hover:z-10 hover:-translate-y-0.5 hover:shadow-paper active:scale-[.98] sm:p-2.5',
@@ -326,6 +332,7 @@ function Square({ o, n, imagePath, inLine, onClick }: { o: Objective; n: number;
       aria-label={`${o.title}${done ? ' — completed' : ''}. Open goal`}
     >
       <SquareFace o={o} n={n} imagePath={imagePath} inLine={inLine} />
+      {drop.over && <DropOverlay multiple compact label={n === 5 ? 'Add' : imagePath ? 'Add photo' : 'Drop photo'} />}
     </button>
   )
 }

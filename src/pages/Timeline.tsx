@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Flag, CalendarHeart, Trophy, Target, Trash2, X, Loader2 } from 'lucide-react'
+import { Plus, Flag, CalendarHeart, Trophy, Target, Trash2, Loader2 } from 'lucide-react'
 import { useData } from '../store/data'
-import { useToast } from '../store/toast'
 import { PageHeader, ScopeChips, useScopeLabel } from '../components/PageHeader'
-import { Sheet, StoredImage, UploadButton, EmptyState, useConfirm } from '../components/ui'
+import { Sheet, StoredImage, EmptyState, useConfirm } from '../components/ui'
+import { MultiImageField } from '../components/ImageFields'
 import { Leaf } from '../components/Illustrations'
 import type { Theme, TimelineEvent } from '../lib/types'
 import { fmtDate, monthName, todayISO, cx } from '../lib/utils'
@@ -174,8 +174,7 @@ function EventSheet({ value, onClose }: { value: TimelineEvent | 'new' | null; o
 }
 
 function EventForm({ ev, onDone }: { ev: TimelineEvent | null; onDone: () => void }) {
-  const { insert, update, upload, removeWithUndo, log } = useData()
-  const toast = useToast()
+  const { insert, update, removeWithUndo, log } = useData()
   const confirm = useConfirm()
   const [f, setF] = useState({
     title: ev?.title ?? '',
@@ -242,32 +241,7 @@ function EventForm({ ev, onDone }: { ev: TimelineEvent | null; onDone: () => voi
       </div>
       <div>
         <label className="label">Photos</label>
-        <div className="flex flex-wrap items-center gap-2">
-          {f.image_paths.map((p) => (
-            <div key={p} className="relative h-16 w-16">
-              <StoredImage path={p} className="h-full w-full rounded-sm" />
-              <button type="button" aria-label="Remove photo" className="absolute right-0.5 top-0.5 rounded-full bg-black/55 p-0.5 text-white" onClick={() => set({ image_paths: f.image_paths.filter((x) => x !== p) })}>
-                <X size={12} />
-              </button>
-            </div>
-          ))}
-          <UploadButton
-            multiple
-            busy={busy}
-            onFiles={async (files) => {
-              setBusy(true)
-              try {
-                const paths: string[] = []
-                for (const file of files) paths.push((await upload(file, 'timeline')).path)
-                setF((x) => ({ ...x, image_paths: [...x.image_paths, ...paths] }))
-              } catch (e: any) {
-                toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-              } finally {
-                setBusy(false)
-              }
-            }}
-          />
-        </div>
+        <MultiImageField value={f.image_paths} onChange={(fn) => setF((x) => ({ ...x, image_paths: fn(x.image_paths) }))} folder="timeline" label="Timeline" onBusy={setBusy} />
       </div>
       <div className="flex gap-2 pt-2">
         {ev && (

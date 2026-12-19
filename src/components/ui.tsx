@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X, ImagePlus, Loader2 } from 'lucide-react'
 import { useImageUrl } from '../store/imageUrls'
 import { cx } from '../lib/utils'
+import { ACCEPT } from '../lib/files'
 
 // ------------------------------------------------------------------ Scroll lock
 // Freezes the page behind sheets/viewers. Locks the root element (the page's
@@ -161,7 +162,7 @@ export function UploadButton({
       <input
         ref={ref}
         type="file"
-        accept="image/*,.heic,.heif"
+        accept={ACCEPT}
         multiple={multiple}
         hidden
         onChange={(e) => {

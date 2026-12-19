@@ -45,6 +45,8 @@ export default {
         drawer: { '0%': { transform: 'translateX(100%)' }, '100%': { transform: 'translateX(0)' } },
         draw: { '0%': { strokeDashoffset: 400 }, '100%': { strokeDashoffset: 0 } },
         wobble: { '0%,100%': { transform: 'rotate(0)' }, '25%': { transform: 'rotate(-4deg)' }, '75%': { transform: 'rotate(4deg)' } },
+        upload: { '0%': { transform: 'translateX(-100%)' }, '100%': { transform: 'translateX(220%)' } },
+        'drop-bob': { '0%,100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-3px)' } },
         'record-out': { '0%': { transform: 'translateX(-45%)' }, '100%': { transform: 'translateX(0)' } },
       },
       animation: {

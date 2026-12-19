@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Link2, PenLine, Loader2, ExternalLink, Play, X, ChevronLeft, Music2, Check } from 'lucide-react'
 import { useData } from '../../store/data'
-import { useToast } from '../../store/toast'
 import { Sheet, StoredImage, UploadButton } from '../ui'
+import { DropZone } from '../DropZone'
+import { useCollectImages } from '../../store/imageActions'
 import { spotifyConfigured, spotifySearch, spotifyLookup, spotifyArtistAlbums, parseSpotifyUrl, isSpotifyShortLink, oembed, embedUrl, type FoundItem } from '../../lib/spotify'
 import type { MusicKind, MusicTrack } from '../../lib/types'
 import { cx } from '../../lib/utils'
@@ -348,13 +349,17 @@ function LinkPane({ want, onPick, connected }: { want: 'track' | 'album'; onPick
 }
 
 function ManualPane({ want, onPick }: { want: 'track' | 'album'; onPick: (f: Partial<MusicTrack> & { title: string }) => void }) {
-  const { upload } = useData()
-  const toast = useToast()
+  const collect = useCollectImages()
   const [f, setF] = useState({ title: '', artist: '', album: '', link: '' })
   const [art, setArt] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const parsed = parseSpotifyUrl(f.link)
   const kind: MusicKind = want
+  const takeCover = async (file: File) => {
+    setBusy(true)
+    await collect([file], 'music', setArt, 'Cover art')
+    setBusy(false)
+  }
   return (
     <form
       className="space-y-3"
@@ -376,23 +381,13 @@ function ManualPane({ want, onPick }: { want: 'track' | 'album'; onPick: (f: Par
     >
       <div className="flex gap-3">
         <div className="w-24 shrink-0">
-          {art ? <StoredImage path={art} className="aspect-square w-full rounded-[3px]" /> : <Artwork className="w-full rounded-[3px]" />}
-          <UploadButton
-            busy={busy}
-            className="mt-1.5 flex w-full items-center justify-center gap-1 text-[11px] text-accent"
-            onFiles={async ([file]) => {
-              setBusy(true)
-              try {
-                setArt((await upload(file, 'music')).path)
-              } catch (e: any) {
-                toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
+          <DropZone onFiles={([file]) => takeCover(file)} multiple={false} replace={!!art} compact label="Drop cover">
+            {art ? <StoredImage path={art} className="aspect-square w-full rounded-[3px]" /> : <Artwork className="w-full rounded-[3px]" />}
+          </DropZone>
+          <UploadButton busy={busy} className="mt-1.5 flex w-full items-center justify-center gap-1 text-[11px] text-accent" onFiles={([file]) => takeCover(file)}>
             Cover
           </UploadButton>
+          <p className="mt-0.5 hidden text-center text-[10px] text-ink-soft md:block">or drag an image</p>
         </div>
         <div className="flex-1 space-y-2">
           <input autoFocus className="field py-2" placeholder={want === 'album' ? 'Album title' : 'Song title'} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} aria-label="Title" />

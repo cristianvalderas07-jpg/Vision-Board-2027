@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Plus, Grid2x2, LayoutDashboard, Settings2, Trash2, Images, ArrowRight } from 'lucide-react'
 import { useData } from '../store/data'
-import { useToast } from '../store/toast'
 import { BingoView } from '../views/BingoView'
 import { PinView, MoodboardView } from '../views/PinView'
 import { ObjectivePanel } from '../components/ObjectivePanel'
@@ -10,6 +9,8 @@ import { NewObjective } from '../components/NewObjective'
 import { ProgressRing, Segmented, Sheet, AutoText, UploadButton, StoredImage } from '../components/ui'
 import { PitchLines, Sprig, Ticket, Sunflower, Dragonfly, Frog, Football, TwoHearts, Leaf, HomeArch } from '../components/Illustrations'
 import { boardObjectives } from '../lib/bingo'
+import { DropZone } from '../components/DropZone'
+import { useBoardCover } from '../store/imageActions'
 import { pct, cx } from '../lib/utils'
 import type { Board, Theme } from '../lib/types'
 
@@ -167,9 +168,14 @@ function Header({ board }: { board: Board }) {
 }
 
 function BoardSettings({ board, open, onClose }: { board: Board; open: boolean; onClose: () => void }) {
-  const { update, upload, log } = useData()
-  const toast = useToast()
+  const { update } = useData()
   const [busy, setBusy] = useState(false)
+  const boardCover = useBoardCover()
+  const setCover = async (f: File) => {
+    setBusy(true)
+    await boardCover(board, f)
+    setBusy(false)
+  }
   return (
     <Sheet open={open} onClose={onClose} theme={board.theme} title="Board settings" eyebrow="Customise" variant="dialog">
       <div className="space-y-5 pt-1">
@@ -179,23 +185,18 @@ function BoardSettings({ board, open, onClose }: { board: Board; open: boolean; 
         </div>
         <div>
           <span className="label">Cover photo (home page)</span>
-          {board.cover_path && <StoredImage path={board.cover_path} className="mb-2 h-32 w-full rounded-sm" />}
+          <DropZone onFiles={([f]) => setCover(f)} multiple={false} replace={!!board.cover_path} className="mb-2 rounded-sm">
+            {board.cover_path ? (
+              <StoredImage path={board.cover_path} className="h-32 w-full rounded-sm" />
+            ) : (
+              <div className="flex h-24 items-center justify-center rounded-sm border border-dashed border-line text-xs text-ink-soft">
+                <span className="hidden md:inline">Drag a photo here, or use the button</span>
+                <span className="md:hidden">No cover yet</span>
+              </div>
+            )}
+          </DropZone>
           <div className="flex gap-2">
-            <UploadButton
-              busy={busy}
-              onFiles={async ([f]) => {
-                setBusy(true)
-                try {
-                  const up = await upload(f, `covers/${board.theme}`)
-                  await update('boards', board.id, { cover_path: up.path })
-                  log('cover', 'board', 'changed a board cover photo', board.id, board.theme)
-                } catch (e: any) {
-                  toast.show(e?.message ?? 'Upload failed', { tone: 'error' })
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
+            <UploadButton busy={busy} onFiles={([f]) => setCover(f)}>
               {board.cover_path ? 'Replace cover' : 'Upload cover'}
             </UploadButton>
             {board.cover_path && (
