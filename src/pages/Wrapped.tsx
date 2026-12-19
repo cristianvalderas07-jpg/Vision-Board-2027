@@ -1,0 +1,370 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, FileDown, ImageDown, Images, Loader2, Check } from 'lucide-react'
+import { useData } from '../store/data'
+import { useToast } from '../store/toast'
+import { StoredImage, AutoText, Sheet } from '../components/ui'
+import { Football, Dragonfly, Sunflower, TwoHearts, Ticket, Sprig } from '../components/Illustrations'
+import { computeWrapped, sampleWrapped, type WrappedData, type WrappedItem } from '../lib/wrapped'
+import { fmtDate, monthName, MONTHS_2027, cx } from '../lib/utils'
+
+export default function Wrapped() {
+  const { db, setting, saveSetting, user, ownerOf, missing } = useData()
+  const toast = useToast()
+  const real = useMemo(() => computeWrapped(db, setting), [db, setting])
+  const isEmpty = real.totalDone === 0 && real.memories === 0
+  const [sample, setSample] = useState(isEmpty)
+  const [choosing, setChoosing] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const data = sample ? sampleWrapped() : real
+  const root = useRef<HTMLDivElement>(null)
+
+  // gentle reveal as each slide scrolls into view
+  useEffect(() => {
+    const els = root.current?.querySelectorAll('[data-reveal]') ?? []
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('is-in')), { threshold: 0.25 })
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [data])
+
+  const saveImages = async () => {
+    setExporting(true)
+    try {
+      const { toPng } = await import('html-to-image')
+      const slides = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-slide]') ?? [])
+      for (let i = 0; i < slides.length; i++) {
+        slides[i].querySelectorAll('[data-reveal]').forEach((x) => x.classList.add('is-in'))
+        const url = await toPng(slides[i], { pixelRatio: 2, cacheBust: true, backgroundColor: getComputedStyle(slides[i]).backgroundColor })
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `our-2027-${String(i + 1).padStart(2, '0')}.png`
+        a.click()
+        await new Promise((r) => setTimeout(r, 350))
+      }
+      toast.show(`${slides.length} images saved`)
+    } catch (e: any) {
+      toast.show('Couldn’t create the images in this browser — try “Save as PDF” instead.', { tone: 'error' })
+      console.error(e)
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const myTheme = ownerOf('blue')?.id === user?.id ? 'blue' : 'green'
+
+  return (
+    <div ref={root} className="wrapped bg-[#16130F] text-cream">
+      {/* controls */}
+      <div className="no-print sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#16130F]/90 px-4 py-2.5 backdrop-blur md:top-16">
+        <Link to="/" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10" aria-label="Back home">
+          <ArrowLeft size={18} />
+        </Link>
+        <div className="flex rounded-full border border-white/15 p-0.5 text-xs">
+          <button className={cx('min-h-[36px] rounded-full px-3', !sample && 'bg-cream text-ink')} onClick={() => setSample(false)}>
+            Our real year
+          </button>
+          <button className={cx('min-h-[36px] rounded-full px-3', sample && 'bg-sunflower text-ink')} onClick={() => setSample(true)}>
+            Sample preview
+          </button>
+        </div>
+        <div className="ml-auto flex gap-1">
+          {!sample && !missing.has('app_settings') && (
+            <button className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs hover:bg-white/10" onClick={() => setChoosing(true)}>
+              <Images size={15} /> <span className="max-sm:hidden">Choose photos</span>
+            </button>
+          )}
+          <button className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs hover:bg-white/10" onClick={() => window.print()}>
+            <FileDown size={15} /> <span className="max-sm:hidden">Save as PDF</span>
+          </button>
+          <button className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs hover:bg-white/10" onClick={saveImages} disabled={exporting}>
+            {exporting ? <Loader2 size={15} className="animate-spin" /> : <ImageDown size={15} />} <span className="max-sm:hidden">Save as images</span>
+          </button>
+        </div>
+      </div>
+      {sample && (
+        <div className="no-print bg-sunflower px-4 py-2 text-center text-xs font-medium text-[#2a2006]">
+          SAMPLE PREVIEW — made-up numbers and illustrations to show the design. Switch to “Our real year” for your actual data.
+        </div>
+      )}
+      {!sample && isEmpty && (
+        <div className="no-print bg-white/5 px-4 py-2 text-center text-xs text-cream/70">2027 is only just beginning — this fills itself in as you complete goals and add memories. Nothing here is invented.</div>
+      )}
+
+      <Slides d={data} editable={!sample && !missing.has('app_settings')} myTheme={myTheme} saveMessage={(t, v) => saveSetting(`wrapped.message.${t}`, v)} />
+
+      <PhotoPicker open={choosing} onClose={() => setChoosing(false)} />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ slides
+function Slide({ children, className = '', bg }: { children: ReactNode; className?: string; bg?: string }) {
+  return (
+    <section data-slide className={cx('slide relative flex min-h-[100svh] flex-col justify-center overflow-hidden px-6 py-16 md:px-16', className)} style={bg ? { background: bg } : undefined}>
+      {children}
+    </section>
+  )
+}
+const Kicker = ({ children }: { children: ReactNode }) => (
+  <div data-reveal className="reveal text-[11px] font-semibold uppercase tracking-[0.3em] opacity-70">
+    {children}
+  </div>
+)
+const Big = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
+  <div data-reveal className={cx('reveal h-display text-[96px] leading-[.85] tracking-tight tabular-nums md:text-[180px]', className)}>
+    {children}
+  </div>
+)
+
+function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editable: boolean; myTheme: 'blue' | 'green'; saveMessage: (t: 'blue' | 'green', v: string) => void }) {
+  const cover = d.favourites.slice(0, 3)
+  const maxMonth = Math.max(1, ...d.months)
+  return (
+    <>
+      {/* 1 — cover */}
+      <Slide bg="#16130F">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 md:grid-cols-2">
+          <div>
+            <Kicker>{d.names.blue} & {d.names.green}</Kicker>
+            <h1 data-reveal className="reveal h-display mt-4 text-[64px] leading-[.88] md:text-[112px]">
+              OUR <span className="italic text-sunflower">2027</span>
+            </h1>
+            <p data-reveal className="reveal hand mt-4 text-3xl text-cream/80 md:text-4xl">
+              The year we built together
+            </p>
+          </div>
+          <div className="relative h-[340px] md:h-[460px]">
+            {cover.length ? (
+              cover.map((f, i) => (
+                <div key={f.path + i} data-reveal className="reveal polaroid absolute w-[58%] max-w-[260px]" style={{ left: `${[2, 38, 18][i]}%`, top: `${[4, 18, 44][i]}%`, transform: `rotate(${[-8, 6, -2][i]}deg)`, transitionDelay: `${i * 120}ms` }}>
+                  <StoredImage path={f.path} ratio={1} className="film" />
+                </div>
+              ))
+            ) : (
+              <div className="flex h-full items-center justify-center gap-6 text-cream/70">
+                <Football size={56} />
+                <TwoHearts size={84} />
+                <Dragonfly size={64} />
+              </div>
+            )}
+          </div>
+        </div>
+      </Slide>
+
+      {/* 2 — the year in numbers */}
+      <Slide bg="#F5EFE3" className="text-ink">
+        <div className="mx-auto w-full max-w-5xl">
+          <Kicker>Together we completed</Kicker>
+          <Big className="text-stamp">{d.totalDone}</Big>
+          <p data-reveal className="reveal h-display mt-2 text-3xl md:text-4xl">
+            goal{d.totalDone === 1 ? '' : 's'} on our vision boards
+          </p>
+          <div data-reveal className="reveal mt-12">
+            <div className="flex h-40 items-end gap-1.5 md:gap-3">
+              {d.months.map((n, i) => (
+                <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
+                  <span className="text-[10px] tabular-nums text-ink-soft">{n || ''}</span>
+                  <div className={cx('w-full rounded-t-sm transition-all duration-1000', d.topMonth && MONTHS_2027[i] === d.topMonth.month ? 'bg-stamp' : 'bg-[#4F6D8A]/60')} style={{ height: `${(n / maxMonth) * 100}%`, minHeight: n ? 6 : 2 }} />
+                  <span className="text-[10px] uppercase text-ink-soft">{monthName(MONTHS_2027[i], 'short').slice(0, 1)}</span>
+                </div>
+              ))}
+            </div>
+            <p className="hand mt-4 text-3xl text-stamp">
+              {d.topMonth ? `${monthName(d.topMonth.month)} was our busiest month — ${d.topMonth.count} thing${d.topMonth.count > 1 ? 's' : ''} done.` : 'Our busiest month will show up here once 2027 gets going.'}
+            </p>
+          </div>
+        </div>
+      </Slide>
+
+      {/* 3, 4 — each of us */}
+      <PersonSlide name={d.names.blue} items={d.blueDone} bg="#14254A" accent="#D6E2F0" art={<Ticket size={150} className="rotate-[8deg] text-cream" label="MY 2027" sub="FULL SEASON" />} />
+      <PersonSlide name={d.names.green} items={d.greenDone} bg="#24412E" accent="#E3B23C" art={<Sunflower size={130} />} />
+
+      {/* 5 — together */}
+      <Slide bg="#EEE6D6" className="text-ink">
+        <div className="mx-auto w-full max-w-6xl">
+          <Kicker>Our Vision</Kicker>
+          <Big className="text-[#4F6D8A]">{d.sharedDone.length}</Big>
+          <p data-reveal className="reveal h-display mt-2 text-3xl md:text-4xl">
+            shared dream{d.sharedDone.length === 1 ? '' : 's'}, done side by side
+          </p>
+          <ItemGrid items={d.sharedDone} dark={false} empty="The things we do together will gather here." />
+        </div>
+      </Slide>
+
+      {/* 6 — stats */}
+      <Slide bg="#5E1428">
+        <div className="mx-auto grid w-full max-w-5xl gap-x-10 gap-y-12 sm:grid-cols-2">
+          {[
+            { n: d.memories, l: 'memories on the wall' },
+            { n: d.photos, l: 'photographs uploaded', sub: d.photoParts.map((p) => `${p.n} ${p.label}`).join(' · ') },
+            { n: `${d.bucketDone}${d.bucketTotal ? `/${d.bucketTotal}` : ''}`, l: 'bucket-list experiences lived' },
+            { n: d.bingoFull, l: `bingo card${d.bingoFull === 1 ? '' : 's'} completed`, sub: `${d.bingoLines} line${d.bingoLines === 1 ? '' : 's'} across ${d.bingoCards} card${d.bingoCards === 1 ? '' : 's'}` },
+          ].map((s, i) => (
+            <div key={i} data-reveal className="reveal" style={{ transitionDelay: `${i * 90}ms` }}>
+              <div className="h-display text-7xl tabular-nums md:text-8xl">{s.n}</div>
+              <div className="mt-1 text-lg text-cream/80">{s.l}</div>
+              {s.sub && <div className="mt-1 text-xs text-cream/55">{s.sub}</div>}
+            </div>
+          ))}
+        </div>
+      </Slide>
+
+      {/* 7 — favourite memories */}
+      <Slide bg="#F5EFE3" className="text-ink">
+        <div className="mx-auto w-full max-w-6xl">
+          <Kicker>Favourite memories</Kicker>
+          <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
+            The bits we’ll keep
+          </h2>
+          {d.favourites.length ? (
+            <div className="mt-10 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
+              {d.favourites.slice(0, 12).map((f, i) => (
+                <figure key={f.path + i} data-reveal className="reveal polaroid" style={{ transform: `rotate(${[-2.5, 1.8, -1, 2.4][i % 4]}deg)`, transitionDelay: `${(i % 4) * 80}ms` }}>
+                  <StoredImage path={f.path} ratio={1} className="film" />
+                  <figcaption className="hand absolute inset-x-2 bottom-1.5 truncate text-[19px] text-[#3a332c]">{f.caption || fmtDate(f.date, { day: 'numeric', month: 'short' })}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
+            <p className="hand mt-8 text-3xl text-ink-soft">No photos chosen yet — use “Choose photos” at the top, or tick “Include in Our 2027” on any memory.</p>
+          )}
+        </div>
+      </Slide>
+
+      {/* 8 — milestones */}
+      <Slide bg="#1F2A3A">
+        <div className="mx-auto w-full max-w-4xl">
+          <Kicker>Timeline highlights</Kicker>
+          <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
+            Milestones
+          </h2>
+          {d.milestones.length ? (
+            <ol className="mt-10 space-y-6 border-l border-cream/25 pl-6">
+              {d.milestones.map((m, i) => (
+                <li key={i} data-reveal className="reveal relative flex items-center gap-4" style={{ transitionDelay: `${i * 80}ms` }}>
+                  <span className="absolute -left-[31px] h-3 w-3 rounded-full bg-sunflower" />
+                  {m.path && <StoredImage path={m.path} className="h-16 w-16 shrink-0 rounded-sm" />}
+                  <div>
+                    <div className="text-xs uppercase tracking-[0.2em] text-cream/60">{fmtDate(m.date, { day: 'numeric', month: 'long' })}</div>
+                    <div className="h-display text-2xl">{m.title}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="hand mt-8 text-3xl text-cream/70">Completed timeline dates will line up here.</p>
+          )}
+        </div>
+      </Slide>
+
+      {/* 9 — messages */}
+      <Slide bg="#F5EFE3" className="text-ink">
+        <div className="mx-auto w-full max-w-5xl">
+          <Kicker>Letters</Kicker>
+          <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
+            To you, from me
+          </h2>
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            {(['blue', 'green'] as const).map((t) => {
+              const from = d.names[t]
+              const to = d.names[t === 'blue' ? 'green' : 'blue']
+              const mine = editable && myTheme === t
+              return (
+                <div key={t} data-reveal className={cx('reveal relative bg-white p-6 shadow-polaroid', t === 'blue' ? 'rotate-[-1deg]' : 'rotate-[1deg]')}>
+                  <div className="text-xs uppercase tracking-[0.2em] text-ink-soft">
+                    From {from}, to {to}
+                  </div>
+                  {mine ? (
+                    <AutoText value={d.messages[t]} onSave={(v) => saveMessage(t, v)} multiline rows={6} placeholder={`Write something to ${to}…`} className="hand mt-3 w-full resize-none bg-transparent text-[26px] leading-[1.15] text-[#2a2620] outline-none placeholder:text-ink-soft/40" ariaLabel={`Message to ${to}`} />
+                  ) : (
+                    <p className="hand mt-3 min-h-[120px] whitespace-pre-line text-[26px] leading-[1.15] text-[#2a2620]">{d.messages[t] || (editable ? `${from} hasn’t written yet.` : '')}</p>
+                  )}
+                  <div className="absolute bottom-3 right-4 text-accent">{t === 'blue' ? <Football size={22} className="text-navy/50" /> : <Dragonfly size={26} className="text-forest/60" />}</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </Slide>
+
+      {/* 10 — closing */}
+      <Slide bg="#16130F">
+        <Sprig className="absolute -left-6 bottom-0 h-[70%] text-[#9BB08F]/25" />
+        <div className="relative mx-auto max-w-3xl text-center">
+          <TwoHearts size={70} className="mx-auto" />
+          <h2 data-reveal className="reveal h-display mt-6 text-5xl leading-tight md:text-7xl">
+            Same time next year?
+          </h2>
+          <p data-reveal className="reveal hand mt-4 text-3xl text-cream/75">
+            Here’s to 2028 — and to building the rest of it together.
+          </p>
+        </div>
+      </Slide>
+    </>
+  )
+}
+
+function PersonSlide({ name, items, bg, accent, art }: { name: string; items: WrappedItem[]; bg: string; accent: string; art: ReactNode }) {
+  return (
+    <Slide bg={bg}>
+      <div className="pointer-events-none absolute right-6 top-10 opacity-80 md:right-16">{art}</div>
+      <div className="mx-auto w-full max-w-6xl">
+        <Kicker>{name}’s vision</Kicker>
+        <Big>
+          <span style={{ color: accent }}>{items.length}</span>
+        </Big>
+        <p data-reveal className="reveal h-display mt-2 text-3xl md:text-4xl">
+          personal goal{items.length === 1 ? '' : 's'} completed
+        </p>
+        <ItemGrid items={items} dark empty={`${name}’s completed goals will appear here.`} />
+      </div>
+    </Slide>
+  )
+}
+
+function ItemGrid({ items, dark, empty }: { items: WrappedItem[]; dark: boolean; empty: string }) {
+  if (!items.length) return <p className={cx('hand mt-8 text-3xl', dark ? 'text-cream/65' : 'text-ink-soft')}>{empty}</p>
+  return (
+    <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {items.slice(0, 9).map((it, i) => (
+        <li key={i} data-reveal className={cx('reveal flex items-center gap-3 p-2.5', dark ? 'bg-white/[.07]' : 'bg-white/70 shadow-paper')} style={{ transitionDelay: `${(i % 3) * 80}ms` }}>
+          {it.path ? (
+            <StoredImage path={it.path} className="h-16 w-16 shrink-0 rounded-sm" />
+          ) : (
+            <span className={cx('flex h-16 w-16 shrink-0 items-center justify-center rounded-sm', dark ? 'bg-white/10' : 'bg-soft')}>
+              <Check size={22} />
+            </span>
+          )}
+          <div className="min-w-0">
+            <div className="font-serif text-lg leading-snug">{it.title}</div>
+            {it.date && <div className={cx('text-xs', dark ? 'text-cream/55' : 'text-ink-soft')}>{fmtDate(it.date, { day: 'numeric', month: 'long' })}</div>}
+          </div>
+        </li>
+      ))}
+      {items.length > 9 && <li className={cx('hand self-center text-2xl', dark ? 'text-cream/70' : 'text-ink-soft')}>…and {items.length - 9} more</li>}
+    </ul>
+  )
+}
+
+function PhotoPicker({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { db, update } = useData()
+  const list = [...db.memories].sort((a, b) => a.memory_date.localeCompare(b.memory_date))
+  const chosen = list.filter((m) => m.in_wrapped).length
+  return (
+    <Sheet open={open} onClose={onClose} theme="shared" eyebrow={`${chosen} chosen`} title="Photos for Our 2027">
+      {list.length ? (
+        <div className="grid grid-cols-3 gap-2 pt-1 sm:grid-cols-4">
+          {list.map((m) => (
+            <button key={m.id} aria-pressed={m.in_wrapped} onClick={() => update('memories', m.id, { in_wrapped: !m.in_wrapped })} className={cx('relative aspect-square overflow-hidden transition', m.in_wrapped ? 'ring-[3px] ring-stamp ring-offset-2' : 'opacity-75 hover:opacity-100')}>
+              <StoredImage path={m.path} className="h-full w-full" />
+              {m.in_wrapped && <Check size={20} className="absolute right-1.5 top-1.5 rounded-full bg-stamp p-0.5 text-white" />}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="py-8 text-center text-sm text-ink-soft">Add photos to the Memory Wall first — then pick your favourites here.</p>
+      )}
+    </Sheet>
+  )
+}

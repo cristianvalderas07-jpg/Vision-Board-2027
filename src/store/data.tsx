@@ -1,0 +1,328 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { backend, missingTables } from '../lib/backend'
+import type { Board, DB, Profile, SessionUser, TableName, Tables, Theme } from '../lib/types'
+import { TABLES } from '../lib/types'
+import { BADGES, badgeByKey } from '../lib/achievements'
+import { prepareImage, imagePath } from '../lib/images'
+import { primeUrl } from './imageUrls'
+import { useToast } from './toast'
+
+const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
+
+type Row<T extends TableName> = Tables[T]
+
+interface DataApi {
+  user: SessionUser | null
+  authReady: boolean
+  me: Profile | null
+  db: DB
+  loading: boolean
+  loadError: string | null
+  live: boolean
+  reload: () => Promise<void>
+  insert: <T extends TableName>(table: T, row: Partial<Row<T>>) => Promise<Row<T> | null>
+  update: <T extends TableName>(table: T, id: string, patch: Partial<Row<T>>) => Promise<void>
+  removeWithUndo: <T extends TableName>(table: T, row: Row<T>, opts?: { label?: string; message?: string; children?: { table: TableName; rows: any[] }[]; files?: string[] }) => Promise<void>
+  log: (verb: string, entity_type: string, summary: string, entity_id?: string | null, scope?: string | null) => void
+  upload: (file: File, folder: string) => Promise<{ path: string; width: number; height: number }>
+  board: (theme: Theme) => Board | undefined
+  ownerOf: (theme: Theme) => Profile | undefined
+  boardLabel: (theme: Theme, short?: boolean) => string
+  nameOf: (profileId: string | null | undefined) => string
+  setting: <V = any>(key: string, fallback?: V) => V
+  saveSetting: (key: string, value: any) => Promise<void>
+  missing: Set<TableName>
+}
+
+const Ctx = createContext<DataApi>(null as unknown as DataApi)
+export const useData = () => useContext(Ctx)
+
+const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones'])
+const CREATED_BY = new Set<TableName>(['categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const toast = useToast()
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [db, setDb] = useState<DB>(emptyDB)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [live, setLive] = useState(false)
+  const dbRef = useRef(db)
+  dbRef.current = db
+
+  // --- auth ---------------------------------------------------------------
+  useEffect(() => {
+    backend.getUser().then((u) => {
+      setUser(u)
+      setAuthReady(true)
+    })
+    return backend.onAuthChange((u) => setUser((prev) => (prev?.id === u?.id ? prev : u)))
+  }, [])
+
+  // --- load + realtime ----------------------------------------------------
+  const reload = useCallback(async () => {
+    try {
+      const data = await backend.fetchAll()
+      setDb(data)
+      setLoadError(null)
+    } catch (e: any) {
+      setLoadError(e?.message ?? String(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // Re-created when iPhone Safari comes back from the background with a dead socket
+  const [subKey, setSubKey] = useState(0)
+  const liveRef = useRef(false)
+
+  useEffect(() => {
+    if (!user) {
+      setDb(emptyDB())
+      setLoading(true)
+      return
+    }
+    reload()
+  }, [user, reload])
+
+  useEffect(() => {
+    if (!user) return
+    const unsub = backend.subscribe((table, event, row, old) => {
+      if (!TABLES.includes(table)) return
+      setDb((prev) => {
+        const list = prev[table] as any[]
+        let next: any[]
+        if (event === 'DELETE') {
+          next = list.filter((r) => r.id !== old?.id)
+        } else {
+          const i = list.findIndex((r) => r.id === row.id)
+          if (i >= 0) {
+            next = list.slice()
+            next[i] = row
+          } else next = table === 'activity_log' ? [row, ...list] : [...list, row]
+        }
+        const out = { ...prev, [table]: next }
+        if (event === 'DELETE' && table === 'objectives') {
+          out.objective_images = prev.objective_images.filter((im) => im.objective_id !== old?.id)
+          out.bingo_card_items = prev.bingo_card_items.filter((im) => im.objective_id !== old?.id)
+        }
+        if (event === 'DELETE' && table === 'bingo_cards') out.bingo_card_items = prev.bingo_card_items.filter((im) => im.card_id !== old?.id)
+        return out
+      })
+    }, (ok) => {
+      liveRef.current = ok
+      setLive(ok)
+    })
+    // iPhone Safari suspends sockets in the background → on return, refetch
+    // everything (realtime rows are merged by id, so nothing is duplicated)
+    // and rebuild the realtime channel if it didn't survive.
+    let hiddenAt = 0
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      reload()
+      if (!liveRef.current || Date.now() - hiddenAt > 60_000) setSubKey((k) => k + 1)
+    }
+    const onOnline = () => {
+      reload()
+      setSubKey((k) => k + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => {
+      unsub()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [user, reload, subKey])
+
+  const me = useMemo(() => db.profiles.find((p) => p.id === user?.id) ?? null, [db.profiles, user])
+
+  // --- local helpers ------------------------------------------------------
+  const patchLocal = useCallback((table: TableName, fn: (list: any[]) => any[]) => {
+    setDb((prev) => ({ ...prev, [table]: fn(prev[table] as any[]) }))
+  }, [])
+
+  const fail = useCallback(
+    (e: any) => {
+      console.error(e)
+      toast.show(`Couldn’t save: ${e?.message ?? 'connection problem'}`, { tone: 'error' })
+      reload()
+    },
+    [toast, reload],
+  )
+
+  const insert = useCallback<DataApi['insert']>(
+    async (table, row) => {
+      const now = new Date().toISOString()
+      const full: any = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row }
+      if (user) {
+        if (CREATED_BY.has(table) && !full.created_by) full.created_by = user.id
+        if (STAMPED.has(table)) full.updated_by = user.id
+      }
+      patchLocal(table, (l) => (table === 'activity_log' ? [full, ...l] : [...l, full]))
+      try {
+        const saved = await backend.insert(table, full)
+        patchLocal(table, (l) => l.map((r) => (r.id === full.id ? saved : r)))
+        return saved
+      } catch (e) {
+        patchLocal(table, (l) => l.filter((r) => r.id !== full.id))
+        fail(e)
+        return null
+      }
+    },
+    [user, patchLocal, fail],
+  )
+
+  const update = useCallback<DataApi['update']>(
+    async (table, id, patch) => {
+      const p: any = { ...patch }
+      if (user && STAMPED.has(table)) p.updated_by = user.id
+      const before = (dbRef.current[table] as any[]).find((r) => r.id === id)
+      patchLocal(table, (l) => l.map((r) => (r.id === id ? { ...r, ...p, updated_at: new Date().toISOString() } : r)))
+      try {
+        await backend.update(table, id, p)
+      } catch (e) {
+        if (before) patchLocal(table, (l) => l.map((r) => (r.id === id ? before : r)))
+        fail(e)
+      }
+    },
+    [user, patchLocal, fail],
+  )
+
+  const log = useCallback<DataApi['log']>(
+    (verb, entity_type, summary, entity_id = null, scope = null) => {
+      if (!user) return
+      backend.insert('activity_log', { actor_id: user.id, verb, entity_type, summary, entity_id, scope } as any).catch(() => {})
+    },
+    [user],
+  )
+
+  const removeWithUndo = useCallback<DataApi['removeWithUndo']>(
+    async (table, row, opts = {}) => {
+      const children = opts.children ?? []
+      patchLocal(table, (l) => l.filter((r) => r.id !== (row as any).id))
+      children.forEach((c) => patchLocal(c.table, (l) => l.filter((r) => !c.rows.some((x) => x.id === r.id))))
+      let undone = false
+      try {
+        await backend.remove(table, (row as any).id)
+      } catch (e) {
+        fail(e)
+        return
+      }
+      const files = opts.files ?? []
+      const purge = setTimeout(() => {
+        if (!undone && files.length) backend.removeImages(files).catch(() => {})
+      }, 9000)
+      toast.show(opts.message ?? `${opts.label ?? 'Item'} deleted`, {
+        undo: async () => {
+          undone = true
+          clearTimeout(purge)
+          try {
+            const restored = await backend.insert(table, row as any)
+            patchLocal(table, (l) => (l.some((r) => r.id === restored.id) ? l : [...l, restored]))
+            for (const c of children)
+              for (const r of c.rows) {
+                const rr = await backend.insert(c.table, r)
+                patchLocal(c.table, (l) => (l.some((x) => x.id === rr.id) ? l : [...l, rr]))
+              }
+          } catch (e) {
+            fail(e)
+          }
+        },
+      })
+    },
+    [patchLocal, toast, fail],
+  )
+
+  const upload = useCallback<DataApi['upload']>(async (file, folder) => {
+    const prepared = await prepareImage(file)
+    const path = imagePath(folder, prepared.blob)
+    primeUrl(path, URL.createObjectURL(prepared.blob))
+    await backend.uploadImage(path, prepared.blob)
+    return { path, width: prepared.width, height: prepared.height }
+  }, [])
+
+  // --- lookups -----------------------------------------------------------
+  const board = useCallback((theme: Theme) => db.boards.find((b) => b.theme === theme), [db.boards])
+  const ownerOf = useCallback((theme: Theme) => db.profiles.find((p) => p.theme === theme), [db.profiles])
+  const nameOf = useCallback(
+    (id: string | null | undefined) => {
+      if (!id) return 'Someone'
+      if (id === user?.id) return 'You'
+      return db.profiles.find((p) => p.id === id)?.display_name ?? 'Someone'
+    },
+    [db.profiles, user],
+  )
+  const boardLabel = useCallback(
+    (theme: Theme, short = false) => {
+      if (theme === 'shared') return short ? 'Ours' : 'Our Vision'
+      const owner = ownerOf(theme)
+      if (owner && owner.id === user?.id) return short ? 'Mine' : 'My Vision'
+      const name = owner?.display_name ?? (theme === 'green' ? 'Paige' : 'Cristian')
+      return short ? name : `${name}’s Vision`
+    },
+    [ownerOf, user],
+  )
+
+  // --- achievements: unlock automatically -------------------------------
+  const unlocking = useRef(new Set<string>())
+  useEffect(() => {
+    if (loading || !user || !db.boards.length) return
+    const have = new Set(db.achievements.map((a) => a.key))
+    for (const b of BADGES) {
+      if (have.has(b.key) || unlocking.current.has(b.key)) continue
+      if (b.check(db)) {
+        unlocking.current.add(b.key)
+        backend.insertIgnore('achievements', { key: b.key, unlocked_by: user.id } as any, 'key').catch(() => unlocking.current.delete(b.key))
+      }
+    }
+  }, [db, loading, user])
+
+  // Gentle note when a badge appears (from either person) during this session
+  const seenBadges = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (loading) return
+    const keys = new Set(db.achievements.map((a) => a.key))
+    if (seenBadges.current === null) {
+      seenBadges.current = keys
+      return
+    }
+    const fresh = [...keys].filter((k) => !seenBadges.current!.has(k)).map(badgeByKey).filter(Boolean)
+    if (fresh.length === 1) toast.show(`Badge unlocked — ${fresh[0]!.title}`, { tone: 'badge', ms: 5000 })
+    else if (fresh.length > 1) toast.show(`${fresh.length} badges unlocked — ${fresh.map((f) => f!.title).join(', ')}`, { tone: 'badge', ms: 6000 })
+    seenBadges.current = keys
+  }, [db.achievements, loading, toast])
+
+  const creatingSetting = useRef(new Map<string, Promise<any>>())
+  const setting = useCallback(
+    (key: string, fallback?: any) => {
+      const row = db.app_settings.find((r) => r.key === key)
+      return row && row.value !== null && row.value !== undefined ? row.value : fallback
+    },
+    [db.app_settings],
+  )
+  const saveSetting = useCallback(
+    async (key: string, value: any) => {
+      const pending = creatingSetting.current.get(key)
+      if (pending) await pending
+      const row = dbRef.current.app_settings.find((r) => r.key === key)
+      if (row) return update('app_settings', row.id, { value })
+      const p = insert('app_settings', { key, value })
+      creatingSetting.current.set(key, p)
+      const r = await p
+      creatingSetting.current.delete(key)
+      if (!r) reload() // probably created at the same moment on the other phone
+    },
+    [insert, update, reload],
+  )
+
+  const api: DataApi = {
+    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, log, upload,
+    board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables,
+  }
+  return <Ctx.Provider value={api}>{children}</Ctx.Provider>
+}

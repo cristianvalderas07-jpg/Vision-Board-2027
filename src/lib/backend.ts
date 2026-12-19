@@ -1,0 +1,314 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { DB, SessionUser, TableName, Tables, PersonTheme } from './types'
+import { TABLES } from './types'
+import { demoSeed, DEMO_PROFILES, demoArtUrl, upgradeDemoDB } from './demoSeed'
+
+export type ChangeEvent = 'INSERT' | 'UPDATE' | 'DELETE'
+export type ChangeHandler = (table: TableName, event: ChangeEvent, row: any, old: any) => void
+
+export interface Backend {
+  mode: 'supabase' | 'demo'
+  getUser(): Promise<SessionUser | null>
+  onAuthChange(cb: (u: SessionUser | null) => void): () => void
+  signIn(email: string, password: string): Promise<void>
+  signOut(): Promise<void>
+  updatePassword(pw: string): Promise<void>
+  fetchAll(): Promise<DB>
+  insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]>
+  update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<Tables[T]>
+  remove(table: TableName, id: string): Promise<void>
+  insertIgnore<T extends TableName>(table: T, row: Partial<Tables[T]>, conflict: string): Promise<void>
+  subscribe(cb: ChangeHandler, onStatus?: (ok: boolean) => void): () => void
+  uploadImage(path: string, blob: Blob): Promise<void>
+  removeImages(paths: string[]): Promise<void>
+  imageUrls(paths: string[]): Promise<Record<string, string>>
+}
+
+const ORDER: Partial<Record<TableName, string>> = {
+  objectives: 'position',
+  objective_images: 'position',
+  categories: 'position',
+  bucket_list_items: 'position',
+  timeline_events: 'event_date',
+  bingo_cards: 'position',
+  sticky_notes: 'position',
+  home_inspiration: 'position',
+  home_items: 'position',
+  shared_experiences: 'position',
+  relationship_milestones: 'milestone_date',
+}
+
+const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones'])
+/** Tables the database doesn't have yet (migration 004 not run) */
+export const missingTables = new Set<TableName>()
+
+// ---------------------------------------------------------------------------
+// Supabase
+// ---------------------------------------------------------------------------
+class SupabaseBackend implements Backend {
+  mode = 'supabase' as const
+  sb: SupabaseClient
+  private channelSeq = 0
+  constructor(url: string, key: string) {
+    this.sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } })
+  }
+  async getUser() {
+    const { data } = await this.sb.auth.getSession()
+    const u = data.session?.user
+    return u ? { id: u.id, email: u.email ?? '' } : null
+  }
+  onAuthChange(cb: (u: SessionUser | null) => void) {
+    const { data } = this.sb.auth.onAuthStateChange((_e, s) => {
+      const u = s?.user
+      cb(u ? { id: u.id, email: u.email ?? '' } : null)
+    })
+    return () => data.subscription.unsubscribe()
+  }
+  async signIn(email: string, password: string) {
+    const { error } = await this.sb.auth.signInWithPassword({ email, password })
+    if (error) throw new Error(error.message === 'Invalid login credentials' ? 'That e-mail and password don’t match.' : error.message)
+  }
+  async signOut() {
+    await this.sb.auth.signOut()
+  }
+  async updatePassword(pw: string) {
+    const { error } = await this.sb.auth.updateUser({ password: pw })
+    if (error) throw error
+  }
+  async fetchAll() {
+    const entries = await Promise.all(
+      TABLES.map(async (t) => {
+        let q = this.sb.from(t).select('*')
+        if (t === 'activity_log') q = q.order('created_at', { ascending: false }).limit(300)
+        else if (ORDER[t]) q = q.order(ORDER[t]!, { ascending: true })
+        else q = q.order('created_at', { ascending: true })
+        const { data, error } = await q
+        if (error) {
+          // Phase-2 tables don't exist until migration 004 has been run:
+          // keep the app working and tell the UI instead of failing to load.
+          if (PHASE2.has(t) && /does not exist|schema cache|PGRST205|42P01/i.test(`${error.code} ${error.message}`)) {
+            missingTables.add(t)
+            return [t, []] as const
+          }
+          throw new Error(`${t}: ${error.message}`)
+        }
+        return [t, data ?? []] as const
+      }),
+    )
+    return Object.fromEntries(entries) as unknown as DB
+  }
+  async insert<T extends TableName>(table: T, row: Partial<Tables[T]>) {
+    const { data, error } = await this.sb.from(table).insert(row as any).select().single()
+    if (error) throw error
+    return data as Tables[T]
+  }
+  async update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
+    const { data, error } = await this.sb.from(table).update(patch as any).eq('id', id).select().single()
+    if (error) throw error
+    return data as Tables[T]
+  }
+  async remove(table: TableName, id: string) {
+    const { error } = await this.sb.from(table).delete().eq('id', id)
+    if (error) throw error
+  }
+  async insertIgnore<T extends TableName>(table: T, row: Partial<Tables[T]>, conflict: string) {
+    const { error } = await this.sb.from(table).upsert(row as any, { onConflict: conflict, ignoreDuplicates: true })
+    if (error) throw error
+  }
+  subscribe(cb: ChangeHandler, onStatus?: (ok: boolean) => void) {
+    const ch = this.sb
+      .channel(`vision-board-db-${++this.channelSeq}`)
+      .on('postgres_changes', { event: '*', schema: 'public' }, (p: any) => {
+        cb(p.table as TableName, p.eventType as ChangeEvent, p.new, p.old)
+      })
+      .subscribe((status) => onStatus?.(status === 'SUBSCRIBED'))
+    // keep realtime authorised with the latest access token
+    this.sb.auth.getSession().then(({ data }) => data.session && this.sb.realtime.setAuth(data.session.access_token))
+    return () => {
+      this.sb.removeChannel(ch)
+    }
+  }
+  async uploadImage(path: string, blob: Blob) {
+    const { error } = await this.sb.storage.from('vision').upload(path, blob, {
+      contentType: blob.type || 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: false,
+    })
+    if (error) throw error
+  }
+  async removeImages(paths: string[]) {
+    if (!paths.length) return
+    await this.sb.storage.from('vision').remove(paths)
+  }
+  async imageUrls(paths: string[]) {
+    const out: Record<string, string> = {}
+    if (!paths.length) return out
+    const { data, error } = await this.sb.storage.from('vision').createSignedUrls(paths, 60 * 60 * 24 * 7)
+    if (error) throw error
+    for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl
+    return out
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Demo — runs entirely in this browser (localStorage + IndexedDB).
+// Used automatically when no Supabase keys are configured, so the design
+// can be explored before setup. Tabs in the same browser stay in sync.
+// ---------------------------------------------------------------------------
+const DB_KEY = 'vb27-demo-db-v1'
+const USER_KEY = 'vb27-demo-user'
+
+function idb(): Promise<IDBDatabase> {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('vb27-demo-images', 1)
+    r.onupgradeneeded = () => r.result.createObjectStore('img')
+    r.onsuccess = () => res(r.result)
+    r.onerror = () => rej(r.error)
+  })
+}
+async function idbOp<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await idb()
+  return new Promise((res, rej) => {
+    const tx = db.transaction('img', mode)
+    const req = fn(tx.objectStore('img'))
+    req.onsuccess = () => res(req.result)
+    req.onerror = () => rej(req.error)
+  })
+}
+
+class DemoBackend implements Backend {
+  mode = 'demo' as const
+  private authCbs = new Set<(u: SessionUser | null) => void>()
+  private changeCbs = new Set<ChangeHandler>()
+  private bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('vb27-demo') : null
+  private urlCache: Record<string, string> = {}
+
+  constructor() {
+    this.bc?.addEventListener('message', (e) => {
+      const { table, event, row, old } = e.data
+      this.changeCbs.forEach((cb) => cb(table, event, row, old))
+    })
+  }
+  private load(): DB {
+    const raw = localStorage.getItem(DB_KEY)
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw)
+        if (upgradeDemoDB(parsed)) localStorage.setItem(DB_KEY, JSON.stringify(parsed))
+        return parsed
+      } catch {}
+    }
+    const seeded = demoSeed()
+    localStorage.setItem(DB_KEY, JSON.stringify(seeded))
+    return seeded
+  }
+  private save(db: DB) {
+    localStorage.setItem(DB_KEY, JSON.stringify(db))
+  }
+  private emit(table: TableName, event: ChangeEvent, row: any, old: any) {
+    this.bc?.postMessage({ table, event, row, old })
+    // echo to this tab too, like Supabase Realtime does
+    queueMicrotask(() => this.changeCbs.forEach((cb) => cb(table, event, row, old)))
+  }
+  async getUser() {
+    const t = localStorage.getItem(USER_KEY) as PersonTheme | null
+    if (!t) return null
+    const p = DEMO_PROFILES.find((x) => x.theme === t)!
+    return { id: p.id, email: p.email }
+  }
+  onAuthChange(cb: (u: SessionUser | null) => void) {
+    this.authCbs.add(cb)
+    return () => this.authCbs.delete(cb)
+  }
+  async signIn(email: string) {
+    const theme: PersonTheme = email === 'green' ? 'green' : 'blue'
+    localStorage.setItem(USER_KEY, theme)
+    const u = await this.getUser()
+    this.authCbs.forEach((cb) => cb(u))
+  }
+  async signOut() {
+    localStorage.removeItem(USER_KEY)
+    this.authCbs.forEach((cb) => cb(null))
+  }
+  async updatePassword() {}
+  async fetchAll() {
+    const db = this.load()
+    return structuredClone(db)
+  }
+  async insert<T extends TableName>(table: T, row: Partial<Tables[T]>) {
+    const db = this.load()
+    const now = new Date().toISOString()
+    const full = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row } as Tables[T]
+    ;(db[table] as any[]).push(full)
+    this.save(db)
+    this.emit(table, 'INSERT', full, null)
+    return full
+  }
+  async update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
+    const db = this.load()
+    const list = db[table] as any[]
+    const i = list.findIndex((r) => r.id === id)
+    if (i < 0) throw new Error('Not found')
+    list[i] = { ...list[i], ...patch, updated_at: new Date().toISOString() }
+    this.save(db)
+    this.emit(table, 'UPDATE', list[i], null)
+    return list[i]
+  }
+  async remove(table: TableName, id: string) {
+    const db = this.load()
+    ;(db as any)[table] = (db[table] as any[]).filter((r) => r.id !== id)
+    // emulate FK cascades
+    if (table === 'objectives') {
+      db.objective_images = db.objective_images.filter((r) => r.objective_id !== id)
+      db.bingo_card_items = db.bingo_card_items.filter((r) => r.objective_id !== id)
+    }
+    if (table === 'bingo_cards') db.bingo_card_items = db.bingo_card_items.filter((r) => r.card_id !== id)
+    if (table === 'shared_experiences') db.experience_logs = db.experience_logs.filter((r) => r.experience_id !== id)
+    if (table === 'categories') db.objectives.forEach((o) => o.category_id === id && (o.category_id = null))
+    this.save(db)
+    this.emit(table, 'DELETE', null, { id })
+  }
+  async insertIgnore<T extends TableName>(table: T, row: Partial<Tables[T]>, conflict: string) {
+    const db = this.load()
+    if ((db[table] as any[]).some((r) => r[conflict] === (row as any)[conflict])) return
+    await this.insert(table, row)
+  }
+  subscribe(cb: ChangeHandler, onStatus?: (ok: boolean) => void) {
+    this.changeCbs.add(cb)
+    onStatus?.(true)
+    return () => this.changeCbs.delete(cb)
+  }
+  async uploadImage(path: string, blob: Blob) {
+    await idbOp('readwrite', (s) => s.put(blob, path))
+  }
+  async removeImages(paths: string[]) {
+    for (const p of paths) await idbOp('readwrite', (s) => s.delete(p))
+  }
+  async imageUrls(paths: string[]) {
+    const out: Record<string, string> = {}
+    for (const p of paths) {
+      if (p.startsWith('demo:')) {
+        out[p] = demoArtUrl(p)
+        continue
+      }
+      if (!this.urlCache[p]) {
+        const blob = await idbOp<Blob | undefined>('readonly', (s) => s.get(p) as IDBRequest<Blob | undefined>)
+        if (blob) this.urlCache[p] = URL.createObjectURL(blob)
+      }
+      if (this.urlCache[p]) out[p] = this.urlCache[p]
+    }
+    return out
+  }
+  reset() {
+    localStorage.removeItem(DB_KEY)
+  }
+}
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+
+export const backend: Backend = url && key ? new SupabaseBackend(url, key) : new DemoBackend()
+export const isDemo = backend.mode === 'demo'
+export function resetDemo() {
+  if (backend instanceof DemoBackend) backend.reset()
+}

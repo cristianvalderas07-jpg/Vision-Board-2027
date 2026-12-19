@@ -1,0 +1,98 @@
+import { useEffect } from 'react'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { DataProvider, useData } from './store/data'
+import { ToastProvider } from './store/toast'
+import { CelebrationProvider } from './store/celebrate'
+import { ConfirmProvider, PageLoader } from './components/ui'
+import { Layout } from './components/Layout'
+import { backend } from './lib/backend'
+import Login from './pages/Login'
+import Home from './pages/Home'
+import BoardPage from './pages/BoardPage'
+import Timeline from './pages/Timeline'
+import MonthlyReset from './pages/MonthlyReset'
+import MemoryWall from './pages/MemoryWall'
+import BucketList from './pages/BucketList'
+import DreamJar from './pages/DreamJar'
+import Badges from './pages/Badges'
+import ActivityPage from './pages/ActivityPage'
+import SettingsPage from './pages/SettingsPage'
+import OurHome from './pages/OurHome'
+import Experiences from './pages/Experiences'
+import Milestones from './pages/Milestones'
+import Wrapped from './pages/Wrapped'
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <ConfirmProvider>
+        <DataProvider>
+          <CelebrationProvider>
+            <Gate />
+          </CelebrationProvider>
+        </DataProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  )
+}
+
+function ScrollTop() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  return null
+}
+
+function Gate() {
+  const { authReady, user, loading, loadError, me, reload } = useData()
+  if (!authReady) return <PageLoader />
+  if (!user) return <Login />
+  if (loading) return <PageLoader />
+  if (loadError)
+    return (
+      <Problem title="We couldn’t open the board" body={`The database answered: “${loadError}”. If this is a fresh setup, make sure both SQL files in supabase/migrations have been run.`}>
+        <button className="btn-primary" onClick={reload}>Try again</button>
+      </Problem>
+    )
+  if (!me)
+    return (
+      <Problem title="This board is private" body="You’re signed in, but this account isn’t one of the two allowed members. Check the e-mails in the allowed_members table.">
+        <button className="btn-primary" onClick={() => backend.signOut()}>Sign out</button>
+      </Problem>
+    )
+  return (
+    <Layout>
+      <ScrollTop />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/vision/:theme" element={<BoardPage />} />
+        <Route path="/timeline" element={<Timeline />} />
+        <Route path="/monthly-reset" element={<MonthlyReset />} />
+        <Route path="/memories" element={<MemoryWall />} />
+        <Route path="/bucket-list" element={<BucketList />} />
+        <Route path="/dream-jar" element={<DreamJar />} />
+        <Route path="/badges" element={<Badges />} />
+        <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/our-home" element={<OurHome />} />
+        <Route path="/experiences" element={<Experiences />} />
+        <Route path="/milestones" element={<Milestones />} />
+        <Route path="/wrapped" element={<Wrapped />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  )
+}
+
+function Problem({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center p-6">
+      <div className="max-w-md text-center">
+        <h1 className="h-display text-3xl">{title}</h1>
+        <p className="mt-3 text-sm text-ink-soft">{body}</p>
+        <div className="mt-6">{children}</div>
+      </div>
+    </div>
+  )
+}
