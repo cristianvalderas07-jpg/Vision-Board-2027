@@ -20,14 +20,14 @@ export const Football = ({ size, ...p }: P) => (
 
 export const Ticket = ({ size = 120, label = 'MATCHDAY', sub = 'SEASON 2027', ...p }: P & { label?: string; sub?: string }) => (
   <svg viewBox="0 0 120 56" width={size} height={(size * 56) / 120} {...p}>
-    <path d="M6 2h108a4 4 0 004 4v14a8 8 0 000 16v14a4 4 0 00-4 4H6a4 4 0 00-4-4V36a8 8 0 000-16V6a4 4 0 004-4z" fill="#FBF7EE" stroke="currentColor" strokeWidth="1.2" />
-    <path d="M86 6v44" stroke="currentColor" strokeDasharray="2 3" strokeWidth="1" />
+    <path d="M6 2h108a4 4 0 004 4v14a8 8 0 000 16v14a4 4 0 00-4 4H6a4 4 0 00-4-4V36a8 8 0 000-16V6a4 4 0 004-4z" fill="#FBF7EE" stroke="#14254A" strokeWidth="1.2" />
+    <path d="M86 6v44" stroke="#14254A" strokeDasharray="2 3" strokeWidth="1" />
     <rect x="8" y="8" width="5" height="40" fill="#2648A0" />
     <rect x="13" y="8" width="5" height="40" fill="#8A1F3B" />
-    <text x="24" y="25" fontFamily="Fraunces, serif" fontSize="10" fontWeight="600" fill="currentColor" letterSpacing=".6" textLength={label.length > 7 ? 58 : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
-    <text x="24" y="38" fontFamily="DM Sans, sans-serif" fontSize="5.5" fill="currentColor" letterSpacing="1" opacity=".7" textLength={sub.length > 10 ? 58 : undefined} lengthAdjust="spacingAndGlyphs">{sub}</text>
-    <text x="93" y="25" fontFamily="DM Sans, sans-serif" fontSize="6" fill="currentColor" opacity=".7">ROW</text>
-    <text x="93" y="38" fontFamily="Fraunces, serif" fontSize="12" fill="currentColor">27</text>
+    <text x="24" y="25" fontFamily="Fraunces, serif" fontSize="10" fontWeight="600" fill="#14254A" letterSpacing=".6" textLength={label.length > 7 ? 58 : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
+    <text x="24" y="38" fontFamily="DM Sans, sans-serif" fontSize="5.5" fill="#14254A" letterSpacing="1" opacity=".7" textLength={sub.length > 10 ? 58 : undefined} lengthAdjust="spacingAndGlyphs">{sub}</text>
+    <text x="93" y="25" fontFamily="DM Sans, sans-serif" fontSize="6" fill="#14254A" opacity=".7">ROW</text>
+    <text x="93" y="38" fontFamily="Fraunces, serif" fontSize="12" fill="#14254A">27</text>
   </svg>
 )
 
@@ -115,8 +115,8 @@ export const Sprig = ({ className = '', ...p }: P) => (
 // ---------------------------------------------------------------- shared
 export const TwoHearts = ({ size, ...p }: P) => (
   <svg viewBox="0 0 48 48" {...base(size, p)}>
-    <path d="M18 36S6 28.5 6 20a6 6 0 0112-1 6 6 0 0112 1" stroke="#2648A0" />
-    <path d="M30 40s12-7.5 12-16a6 6 0 00-12-1 6 6 0 00-12 1c0 8.5 12 16 12 16z" stroke="#2F5A3C" fill="#9BB08F" fillOpacity=".2" />
+    <path d="M18 36S6 28.5 6 20a6 6 0 0112-1 6 6 0 0112 1" style={{ stroke: 'rgb(var(--c-royal))' }} />
+    <path d="M30 40s12-7.5 12-16a6 6 0 00-12-1 6 6 0 00-12 1c0 8.5 12 16 12 16z" style={{ stroke: 'rgb(var(--c-forest))' }} fill="#9BB08F" fillOpacity=".2" />
   </svg>
 )
 
@@ -163,7 +163,7 @@ export const Jar = ({ count = 0, className = '' }: { count?: number; className?:
 }
 
 export const HomeArch = ({ size, ...p }: P) => (
-  <svg viewBox="0 0 48 48" {...base(size, p)}>
+  <svg viewBox="0 0 48 48" {...base(size, p)} stroke="#2B2E33">
     <path d="M8 44V22L24 8l16 14v22z" fill="#F7F1E5" />
     <path d="M18 44V32a6 6 0 0112 0v12" fill="#D6E2F0" />
     <path d="M24 26v.01" strokeWidth="3" />

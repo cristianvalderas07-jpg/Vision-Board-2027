@@ -134,7 +134,7 @@ function Header({ board }: { board: Board }) {
         <>
           <div className="absolute inset-x-0 top-0 flex h-1.5">
             {Array.from({ length: 24 }, (_, i) => (
-              <div key={i} className={i % 2 ? 'flex-1 bg-burgundy' : 'flex-1 bg-royal'} />
+              <div key={i} className={i % 2 ? 'flex-1 bg-[#8A1F3B]' : 'flex-1 bg-[#2648A0]'} />
             ))}
           </div>
           <PitchLines className="absolute right-0 top-0 hidden h-[300px] w-[520px] text-navy/[.07] md:block" />

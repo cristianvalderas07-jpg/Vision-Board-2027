@@ -223,6 +223,24 @@ export function upgradeDemoDB(db: DB): boolean {
     )
     changed = true
   }
+  if (!db.music_tracks.length) {
+    const tr = (title: string, artist: string, album: string, art: string, kind: 'track' | 'album' = 'track') => {
+      const row = { id: uid(), kind, title, artist, album, artwork_url: null, artwork_path: `demo:${art}`, spotify_url: null, spotify_id: null, spotify_uri: null, duration_ms: null, release_date: null, source: 'manual' as const, created_by: blueP.id, created_at: t, updated_at: t }
+      db.music_tracks.push(row)
+      return row.id
+    }
+    const a = tr('Here Comes the Sun', 'The Beatles', 'Abbey Road', 'sunset')
+    const b = tr('Dreams', 'Fleetwood Mac', 'Rumours', 'flowers')
+    const c = tr('Harvest Moon', 'Neil Young', 'Harvest Moon', 'hills')
+    const d = tr('Rumours', 'Fleetwood Mac', 'Rumours', 'books', 'album')
+    const col = { id: uid(), title: 'Our 2027', description: 'The songs that soundtracked our year (demo)', color: null, position: 1, spotify_playlist_id: null, spotify_playlist_url: null, spotify_synced_at: null, spotify_synced_by: null, created_by: blueP.id, created_at: t, updated_at: t }
+    db.music_collections.push(col, { ...col, id: uid(), title: 'Road Trips', description: null, position: 2 })
+    ;[a, b, c].forEach((track_id, i) => db.playlist_items.push({ id: uid(), collection_id: col.id, track_id, note: i === 0 ? 'Sample entry — try adding your own song' : null, favourite: i === 0, position: i + 1, added_by: i % 2 ? greenP.id : blueP.id, created_at: t, updated_at: t }))
+    db.songs_of_the_month.push({ id: uid(), month: '2027-01', scope: 'shared', track_id: a, note: 'Sample pick', selected_by: greenP.id, selected_at: t, created_at: t, updated_at: t })
+    db.albums_of_the_month.push({ id: uid(), month: '2027-01', scope: 'green', track_id: d, rating: 9, review: 'Sample review.', favourite_track: 'Dreams', selected_by: greenP.id, selected_at: t, created_at: t, updated_at: t })
+    db.music_memories.push({ id: uid(), track_id: c, title: 'Sunday walks', story: 'Sample story — linked to a photo on the Memory Wall.', memory_date: null, memory_id: db.memories.find((m) => m.caption === 'Sunday walk')?.id ?? null, added_by: blueP.id, created_at: t, updated_at: t })
+    changed = true
+  }
   if (!db.relationship_milestones.length) {
     db.relationship_milestones.push(
       { id: uid(), title: 'The day we met', milestone_date: '2024-06-14', message: 'Sample milestone — edit or delete me.', notes: null, image_paths: ['demo:sunset'], memory_ids: [], created_by: blueP.id, updated_by: blueP.id, created_at: t, updated_at: t },

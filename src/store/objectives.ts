@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useData } from './data'
 import { useCelebrate } from './celebrate'
 import { useConfirm, fireConfetti } from '../components/ui'
+import { play } from '../lib/sound'
 import { allCardStates, boardObjectives } from '../lib/bingo'
 import type { Objective, Status } from '../lib/types'
 
@@ -52,7 +53,10 @@ export function useObjectiveActions() {
             shown = true
           }
         }
-        if (!shown) fireConfetti()
+        if (!shown) {
+          play('complete')
+          fireConfetti()
+        }
       }
     },
     [db, user, update, log, celebrate, scopeOf],

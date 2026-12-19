@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { DataProvider, useData } from './store/data'
 import { ToastProvider } from './store/toast'
 import { CelebrationProvider } from './store/celebrate'
+import { PrefsProvider } from './store/prefs'
 import { ConfirmProvider, PageLoader } from './components/ui'
 import { Layout } from './components/Layout'
 import { backend } from './lib/backend'
@@ -21,15 +22,25 @@ import OurHome from './pages/OurHome'
 import Experiences from './pages/Experiences'
 import Milestones from './pages/Milestones'
 import Wrapped from './pages/Wrapped'
+import { SoundtrackLayout, SoundtrackOverview, SpotifyCallback } from './pages/soundtrack/Layout'
+import SongOfMonthPage from './pages/soundtrack/SongOfMonth'
+import PlaylistPage from './pages/soundtrack/Playlist'
+import AlbumsPage from './pages/soundtrack/Albums'
+import RemindPage from './pages/soundtrack/Remind'
+import DiaryPage from './pages/soundtrack/Diary'
+
+const S = ({ children }: { children: React.ReactNode }) => <SoundtrackLayout>{children}</SoundtrackLayout>
 
 export default function App() {
   return (
     <ToastProvider>
       <ConfirmProvider>
         <DataProvider>
-          <CelebrationProvider>
-            <Gate />
-          </CelebrationProvider>
+          <PrefsProvider>
+            <CelebrationProvider>
+              <Gate />
+            </CelebrationProvider>
+          </PrefsProvider>
         </DataProvider>
       </ConfirmProvider>
     </ToastProvider>
@@ -51,7 +62,7 @@ function Gate() {
   if (loading) return <PageLoader />
   if (loadError)
     return (
-      <Problem title="We couldn’t open the board" body={`The database answered: “${loadError}”. If this is a fresh setup, make sure both SQL files in supabase/migrations have been run.`}>
+      <Problem title="We couldn’t open the board" body={`The database answered: “${loadError}”. If this is a fresh setup, run every SQL file in supabase/migrations (001 → 006) in order. “Permission denied” usually means 005_grants.sql hasn’t been run yet.`}>
         <button className="btn-primary" onClick={reload}>Try again</button>
       </Problem>
     )
@@ -79,6 +90,13 @@ function Gate() {
         <Route path="/experiences" element={<Experiences />} />
         <Route path="/milestones" element={<Milestones />} />
         <Route path="/wrapped" element={<Wrapped />} />
+        <Route path="/soundtrack" element={<S><SoundtrackOverview /></S>} />
+        <Route path="/soundtrack/months" element={<S><SongOfMonthPage /></S>} />
+        <Route path="/soundtrack/playlist" element={<S><PlaylistPage /></S>} />
+        <Route path="/soundtrack/albums" element={<S><AlbumsPage /></S>} />
+        <Route path="/soundtrack/remind" element={<S><RemindPage /></S>} />
+        <Route path="/soundtrack/diary" element={<S><DiaryPage /></S>} />
+        <Route path="/soundtrack/callback" element={<SpotifyCallback />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

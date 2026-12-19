@@ -5,7 +5,8 @@ import { useData } from '../store/data'
 import { useToast } from '../store/toast'
 import { StoredImage, AutoText, Sheet } from '../components/ui'
 import { Football, Dragonfly, Sunflower, TwoHearts, Ticket, Sprig } from '../components/Illustrations'
-import { computeWrapped, sampleWrapped, type WrappedData, type WrappedItem } from '../lib/wrapped'
+import { computeWrapped, sampleWrapped, type WrappedData, type WrappedItem, type WrappedSong } from '../lib/wrapped'
+import { Artwork } from '../components/music/Music'
 import { fmtDate, monthName, MONTHS_2027, cx } from '../lib/utils'
 
 export default function Wrapped() {
@@ -60,10 +61,10 @@ export default function Wrapped() {
           <ArrowLeft size={18} />
         </Link>
         <div className="flex rounded-full border border-white/15 p-0.5 text-xs">
-          <button className={cx('min-h-[36px] rounded-full px-3', !sample && 'bg-cream text-ink')} onClick={() => setSample(false)}>
+          <button className={cx('min-h-[36px] rounded-full px-3', !sample && 'bg-cream text-[#1d1a16]')} onClick={() => setSample(false)}>
             Our real year
           </button>
-          <button className={cx('min-h-[36px] rounded-full px-3', sample && 'bg-sunflower text-ink')} onClick={() => setSample(true)}>
+          <button className={cx('min-h-[36px] rounded-full px-3', sample && 'bg-sunflower text-[#1d1a16]')} onClick={() => setSample(true)}>
             Sample preview
           </button>
         </div>
@@ -98,9 +99,10 @@ export default function Wrapped() {
 }
 
 // ------------------------------------------------------------------ slides
-function Slide({ children, className = '', bg }: { children: ReactNode; className?: string; bg?: string }) {
+function Slide({ children, className = '', bg, paper }: { children: ReactNode; className?: string; bg?: string; paper?: 'home' | 'shared' }) {
+  // "paper" slides follow the light/dark theme; the others are fixed colour fields
   return (
-    <section data-slide className={cx('slide relative flex min-h-[100svh] flex-col justify-center overflow-hidden px-6 py-16 md:px-16', className)} style={bg ? { background: bg } : undefined}>
+    <section data-slide data-theme={paper} className={cx('slide relative flex min-h-[100svh] flex-col justify-center overflow-hidden px-6 py-16 md:px-16', paper && 'bg-paper text-ink', className)} style={bg ? { background: bg } : undefined}>
       {children}
     </section>
   )
@@ -152,7 +154,7 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
       </Slide>
 
       {/* 2 — the year in numbers */}
-      <Slide bg="#F5EFE3" className="text-ink">
+      <Slide paper="home">
         <div className="mx-auto w-full max-w-5xl">
           <Kicker>Together we completed</Kicker>
           <Big className="text-stamp">{d.totalDone}</Big>
@@ -181,10 +183,10 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
       <PersonSlide name={d.names.green} items={d.greenDone} bg="#24412E" accent="#E3B23C" art={<Sunflower size={130} />} />
 
       {/* 5 — together */}
-      <Slide bg="#EEE6D6" className="text-ink">
+      <Slide paper="shared">
         <div className="mx-auto w-full max-w-6xl">
           <Kicker>Our Vision</Kicker>
-          <Big className="text-[#4F6D8A]">{d.sharedDone.length}</Big>
+          <Big className="text-dusk">{d.sharedDone.length}</Big>
           <p data-reveal className="reveal h-display mt-2 text-3xl md:text-4xl">
             shared dream{d.sharedDone.length === 1 ? '' : 's'}, done side by side
           </p>
@@ -211,7 +213,7 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
       </Slide>
 
       {/* 7 — favourite memories */}
-      <Slide bg="#F5EFE3" className="text-ink">
+      <Slide paper="home">
         <div className="mx-auto w-full max-w-6xl">
           <Kicker>Favourite memories</Kicker>
           <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
@@ -231,6 +233,8 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
           )}
         </div>
       </Slide>
+
+      <MusicSlides d={d} />
 
       {/* 8 — milestones */}
       <Slide bg="#1F2A3A">
@@ -259,7 +263,7 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
       </Slide>
 
       {/* 9 — messages */}
-      <Slide bg="#F5EFE3" className="text-ink">
+      <Slide paper="home">
         <div className="mx-auto w-full max-w-5xl">
           <Kicker>Letters</Kicker>
           <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
@@ -271,12 +275,12 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
               const to = d.names[t === 'blue' ? 'green' : 'blue']
               const mine = editable && myTheme === t
               return (
-                <div key={t} data-reveal className={cx('reveal relative bg-white p-6 shadow-polaroid', t === 'blue' ? 'rotate-[-1deg]' : 'rotate-[1deg]')}>
-                  <div className="text-xs uppercase tracking-[0.2em] text-ink-soft">
+                <div key={t} data-reveal className={cx('reveal relative bg-[rgb(var(--polaroid))] p-6 shadow-polaroid', t === 'blue' ? 'rotate-[-1deg]' : 'rotate-[1deg]')}>
+                  <div className="text-xs uppercase tracking-[0.2em] text-[#6E665C]">
                     From {from}, to {to}
                   </div>
                   {mine ? (
-                    <AutoText value={d.messages[t]} onSave={(v) => saveMessage(t, v)} multiline rows={6} placeholder={`Write something to ${to}…`} className="hand mt-3 w-full resize-none bg-transparent text-[26px] leading-[1.15] text-[#2a2620] outline-none placeholder:text-ink-soft/40" ariaLabel={`Message to ${to}`} />
+                    <AutoText value={d.messages[t]} onSave={(v) => saveMessage(t, v)} multiline rows={6} placeholder={`Write something to ${to}…`} className="hand mt-3 w-full resize-none bg-transparent text-[26px] leading-[1.15] text-[#2a2620] outline-none placeholder:text-[#6E665C]/50" ariaLabel={`Message to ${to}`} />
                   ) : (
                     <p className="hand mt-3 min-h-[120px] whitespace-pre-line text-[26px] leading-[1.15] text-[#2a2620]">{d.messages[t] || (editable ? `${from} hasn’t written yet.` : '')}</p>
                   )}
@@ -366,5 +370,116 @@ function PhotoPicker({ open, onClose }: { open: boolean; onClose: () => void }) 
         <p className="py-8 text-center text-sm text-ink-soft">Add photos to the Memory Wall first — then pick your favourites here.</p>
       )}
     </Sheet>
+  )
+}
+
+// ------------------------------------------------------------------ music recap
+const Cover = ({ s, className = '' }: { s: WrappedSong | null; className?: string }) =>
+  s ? <Artwork track={{ ...s, title: s.title }} className={cx('w-full', className)} /> : <div className={cx('aspect-square w-full border border-dashed border-white/15', className)} />
+
+function MusicSlides({ d }: { d: WrappedData }) {
+  const m = d.music
+  const any = m.totalSaved > 0 || m.sotm.shared.some(Boolean)
+  return (
+    <>
+      <Slide bg="#1d1b1a">
+        <div className="mx-auto w-full max-w-6xl">
+          <Kicker>Our soundtrack</Kicker>
+          <h2 data-reveal className="reveal h-display mt-3 text-4xl leading-tight md:text-7xl">
+            12 songs. 12 months. <span className="italic text-[#e8684f]">One year.</span>
+          </h2>
+          <div data-reveal className="reveal mt-8 grid grid-cols-4 gap-1.5 sm:grid-cols-6 md:grid-cols-12 md:gap-2">
+            {m.sotm.shared.map((s, i) => (
+              <div key={i}>
+                <Cover s={s} />
+                <div className="mt-1 text-center text-[10px] uppercase tracking-wider text-white/45">{monthName(MONTHS_2027[i], 'short')}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-8 grid gap-6 md:grid-cols-2">
+            {(['blue', 'green'] as const).map((t) => (
+              <div key={t} data-reveal className="reveal">
+                <div className="mb-2 text-xs uppercase tracking-[0.22em] text-white/60">{d.names[t]}’s songs of the month</div>
+                <div className="grid grid-cols-12 gap-1">
+                  {m.sotm[t].map((s, i) => (
+                    <Cover key={i} s={s} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          {!any && <p className="hand mt-8 text-2xl text-white/60">Choose a song each month in Our Soundtrack and it will appear here.</p>}
+        </div>
+      </Slide>
+
+      <Slide paper="home">
+        <div className="mx-auto grid w-full max-w-6xl gap-10 md:grid-cols-[1.3fr_1fr]">
+          <div>
+            <Kicker>Albums of the month</Kicker>
+            <h2 data-reveal className="reveal h-display mt-3 text-5xl">On repeat</h2>
+            {m.albums.length ? (
+              <div className="mt-8 grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {m.albums.slice(0, 12).map((a, i) => (
+                  <figure key={i} data-reveal className="reveal" style={{ transitionDelay: `${(i % 4) * 60}ms` }}>
+                    <div className="relative">
+                      <Artwork track={a} className="w-full shadow-paper" />
+                      {a.rating && <span className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#c2412d] font-serif text-xs text-white">{a.rating}</span>}
+                    </div>
+                    <figcaption className="mt-1 truncate text-[11px] text-ink-soft">
+                      {a.who} · {monthName(a.month, 'short')}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : (
+              <p className="hand mt-6 text-2xl text-ink-soft">Your albums of the month will gather here.</p>
+            )}
+          </div>
+          <div>
+            <Kicker>In numbers</Kicker>
+            <div data-reveal className="reveal h-display mt-3 text-7xl tabular-nums text-[#c2412d] dark:text-[#e8684f]">{m.totalSaved}</div>
+            <p className="text-lg">songs & albums we saved</p>
+            {m.topArtists.length > 0 && (
+              <>
+                <h3 className="h-display mt-8 text-2xl">Artists we kept coming back to</h3>
+                <ol className="mt-3 space-y-2">
+                  {m.topArtists.map((a, i) => (
+                    <li key={a.name} data-reveal className="reveal flex items-baseline gap-3" style={{ transitionDelay: `${i * 70}ms` }}>
+                      <span className="font-serif text-sm text-ink-soft">{i + 1}</span>
+                      <span className="flex-1 font-serif text-xl">{a.name}</span>
+                      <span className="text-xs text-ink-soft">saved {a.n}×</span>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            <p className="mt-6 text-[11px] leading-relaxed text-ink-soft">Everything here was picked by us in Vision Board. It isn’t Spotify listening data.</p>
+          </div>
+        </div>
+      </Slide>
+
+      {m.moments.length > 0 && (
+        <Slide bg="#2a1611">
+          <div className="mx-auto w-full max-w-5xl">
+            <Kicker>Musical moments</Kicker>
+            <h2 data-reveal className="reveal h-display mt-3 text-5xl">Songs that remind us</h2>
+            <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+              {m.moments.slice(0, 8).map((x, i) => (
+                <li key={i} data-reveal className="reveal flex items-center gap-4 bg-white/[.06] p-3">
+                  <Artwork track={x} className="w-20 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="hand text-2xl leading-tight">{x.memory}</div>
+                    <div className="truncate text-sm text-white/65">
+                      {x.title}
+                      {x.artist ? ` · ${x.artist}` : ''}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Slide>
+      )}
+    </>
   )
 }

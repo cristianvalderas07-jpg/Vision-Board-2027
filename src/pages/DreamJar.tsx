@@ -8,7 +8,7 @@ import { Jar, Dragonfly } from '../components/Illustrations'
 import type { DreamItem } from '../lib/types'
 import { cx } from '../lib/utils'
 
-const SLIP = ['bg-[#FBF1CF]', 'bg-[#E3ECD9]', 'bg-[#DCE6F2]', 'bg-[#F3DDD6]', 'bg-[#EFE7DA]']
+const SLIP = ['bg-[#FBF1CF]', 'bg-[#E3ECD9]', 'bg-[#DCE6F2]', 'bg-[#F3DDD6]', 'bg-[#EFE7DA]'].map((c) => `${c} note-paper text-[#2a2620] [--ink:42_38_32] [--ink-soft:96_88_78]`)
 
 export default function DreamJar() {
   const { db, update, insert, log } = useData()
@@ -44,7 +44,7 @@ export default function DreamJar() {
             <div className="h-display text-5xl tabular-nums">{dreams.length}</div>
             <div className="text-sm text-ink-soft">dream{dreams.length === 1 ? '' : 's'} in the jar</div>
             <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-              <button className="btn min-h-[52px] bg-forest px-6 text-[13px] tracking-[0.2em] text-white hover:brightness-110" onClick={pick} disabled={!dreams.length || shaking}>
+              <button className="btn min-h-[52px] bg-[#2F5A3C] px-6 text-[13px] tracking-[0.2em] text-white hover:brightness-110" onClick={pick} disabled={!dreams.length || shaking}>
                 <Shuffle size={17} /> PICK A RANDOM DREAM
               </button>
               <button className="btn-ghost min-h-[52px]" onClick={() => setEdit('new')}>
@@ -80,7 +80,7 @@ export default function DreamJar() {
       <Sheet open={!!picked} onClose={() => setPicked(null)} theme="green" variant="dialog" eyebrow="From the jar…">
         {picked && (
           <div className="animate-rise pb-2 text-center">
-            <div className="mx-auto max-w-sm rotate-[-1.5deg] bg-[#FBF1CF] p-6 shadow-lift">
+            <div className="note-paper mx-auto max-w-sm rotate-[-1.5deg] bg-[#FBF1CF] p-6 text-[#2a2620] shadow-lift [--ink-soft:96_88_78]">
               {picked.image_path && <StoredImage path={picked.image_path} ratio={0.65} className="mb-4" />}
               {picked.category && <div className="eyebrow mb-2">{picked.category}</div>}
               <div className="hand text-[40px] leading-[0.95]">{picked.title}</div>

@@ -173,7 +173,7 @@ export function QuickActions() {
     <>
       <div className="grid grid-cols-2 gap-2.5">
         <button className={btn} onClick={() => setGoalFor(me?.theme ?? 'blue')} disabled={!mine}>
-          <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white', me?.theme === 'green' ? 'bg-forest' : 'bg-navy')}>
+          <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white', me?.theme === 'green' ? 'bg-[#2F5A3C]' : 'bg-[#14254A]')}>
             {me?.theme === 'green' ? <Sunflower size={20} /> : <Football size={18} />}
           </span>
           Add a personal goal
@@ -184,8 +184,8 @@ export function QuickActions() {
           </span>
           Add a shared goal
         </button>
-        <UploadButton multiple onFiles={uploadMemories} busy={busy} className={btn}>
-          <span className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-burgundy text-white">
+        <UploadButton multiple onFiles={uploadMemories} busy={busy} className={btn} icon={false}>
+          <span className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8A1F3B] text-white">
             <ImagePlus size={16} />
           </span>
           Upload a memory

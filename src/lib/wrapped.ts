@@ -7,6 +7,20 @@ export interface WrappedItem {
   path?: string
   date?: string
 }
+export interface WrappedSong {
+  title: string
+  artist: string | null
+  artwork_url: string | null
+  artwork_path: string | null
+  kind: 'track' | 'album' | 'playlist' | 'artist' | 'other'
+}
+export interface WrappedMusic {
+  sotm: Record<'blue' | 'green' | 'shared', (WrappedSong | null)[]> // 12 each
+  albums: (WrappedSong & { who: string; rating: number | null; month: string })[]
+  topArtists: { name: string; n: number }[]
+  totalSaved: number
+  moments: (WrappedSong & { memory: string })[]
+}
 export interface WrappedData {
   sample: boolean
   names: { blue: string; green: string }
@@ -28,6 +42,7 @@ export interface WrappedData {
   favourites: { path: string; caption: string | null; date: string }[]
   milestones: WrappedItem[]
   messages: { blue: string; green: string }
+  music: WrappedMusic
 }
 
 const END = '2028-01-01'
@@ -87,6 +102,47 @@ export function computeWrapped(db: DB, setting: (k: string, f?: any) => any): Wr
       ...db.relationship_milestones.filter((m) => m.milestone_date >= '2027-01-01' && m.milestone_date < END).map((m) => ({ title: m.title, date: m.milestone_date, path: m.image_paths[0] })),
     ].sort((a, b) => a.date.localeCompare(b.date)),
     messages: { blue: setting('wrapped.message.blue', ''), green: setting('wrapped.message.green', '') },
+    music: computeMusic(db, profile),
+  }
+}
+
+/** Music recap: only what we picked and saved ourselves — no listening history. */
+function computeMusic(db: DB, profile: (t: string) => string | undefined): WrappedMusic {
+  const byId = new Map(db.music_tracks.map((t) => [t.id, t]))
+  const song = (id: string | null | undefined): WrappedSong | null => {
+    const t = id ? byId.get(id) : undefined
+    return t ? { title: t.title, artist: t.artist, artwork_url: t.artwork_url, artwork_path: t.artwork_path, kind: t.kind } : null
+  }
+  const latestOf = <T extends { month: string; scope: string; selected_at: string }>(rows: T[], m: string, s: string) =>
+    rows.filter((r) => r.month === m && r.scope === s).sort((a, b) => b.selected_at.localeCompare(a.selected_at))[0]
+  const sotm = Object.fromEntries((['blue', 'green', 'shared'] as const).map((s) => [s, MONTHS_2027.map((m) => song(latestOf(db.songs_of_the_month, m, s)?.track_id))])) as WrappedMusic['sotm']
+  const albums = MONTHS_2027.flatMap((m) =>
+    (['blue', 'green'] as const)
+      .map((s) => {
+        const r = latestOf(db.albums_of_the_month, m, s)
+        const a = song(r?.track_id)
+        return r && a ? { ...a, who: profile(s) ?? s, rating: r.rating, month: m } : null
+      })
+      .filter(Boolean),
+  ) as WrappedMusic['albums']
+  const refs = [
+    ...db.playlist_items.map((i) => i.track_id),
+    ...MONTHS_2027.flatMap((m) => (['blue', 'green', 'shared'] as const).map((s) => latestOf(db.songs_of_the_month, m, s)?.track_id)),
+    ...MONTHS_2027.flatMap((m) => (['blue', 'green'] as const).map((s) => latestOf(db.albums_of_the_month, m, s)?.track_id)),
+    ...db.music_memories.map((x) => x.track_id),
+    ...db.music_diary_entries.map((x) => x.track_id),
+  ].filter(Boolean) as string[]
+  const counts = new Map<string, number>()
+  for (const id of refs) {
+    const a = byId.get(id)?.artist?.split(',')[0].trim()
+    if (a) counts.set(a, (counts.get(a) ?? 0) + 1)
+  }
+  return {
+    sotm,
+    albums,
+    topArtists: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, n]) => ({ name, n })),
+    totalSaved: new Set(refs).size,
+    moments: db.music_memories.map((x) => ({ ...(song(x.track_id) as WrappedSong), memory: x.title })).filter((x) => x.title),
   }
 }
 
@@ -146,5 +202,21 @@ export function sampleWrapped(): WrappedData {
       blue: 'Sample message — in the real version, Cristian writes something to Paige here.',
       green: 'Sample message — in the real version, Paige writes something to Cristian here.',
     },
+    music: (() => {
+      const s = (title: string, artist: string, art: string): WrappedSong => ({ title, artist, artwork_url: null, artwork_path: `demo:${art}`, kind: 'track' })
+      const arts = ['sunset', 'flowers', 'hills', 'sea', 'city', 'mountain', 'pitch', 'books', 'home', 'run', 'sunset', 'flowers']
+      const row = (prefix: string) => arts.map((a, i) => s(`${prefix} song ${i + 1}`, 'Sample artist', a))
+      return {
+        sotm: { blue: row('Sample'), green: row('Sample'), shared: row('Our sample') },
+        albums: [s('Sample album', 'Sample artist', 'books'), s('Another album', 'Sample band', 'mountain'), s('Third album', 'Sample duo', 'sea')].map((a, i) => ({ ...a, kind: 'album' as const, who: i % 2 ? 'Paige' : 'Cristian', rating: [9, 8, 10][i], month: MONTHS_2027[i] })),
+        topArtists: [
+          { name: 'Sample artist', n: 9 },
+          { name: 'Sample band', n: 6 },
+          { name: 'Sample duo', n: 4 },
+        ],
+        totalSaved: 87,
+        moments: [{ ...s('Sample song', 'Sample artist', 'sunset'), memory: 'Our first trip (sample)' }],
+      }
+    })(),
   }
 }

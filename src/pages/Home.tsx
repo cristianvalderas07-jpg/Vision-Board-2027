@@ -100,7 +100,7 @@ export default function Home() {
             {[
               { l: boardLabel('blue'), v: s.blue.done, c: 'text-royal' },
               { l: boardLabel('green'), v: s.green.done, c: 'text-forest' },
-              { l: 'Our Vision', v: s.shared.done, c: 'text-[#4F6D8A]' },
+              { l: 'Our Vision', v: s.shared.done, c: 'text-dusk' },
               { l: 'Total completed', v: done, c: 'text-stamp' },
             ].map((x) => (
               <div key={x.l}>
@@ -109,7 +109,7 @@ export default function Home() {
               </div>
             ))}
           </div>
-          <ProgressBar value={pct(done, total)} className="mt-6 h-2" color="bg-gradient-to-r from-royal via-[#4F6D8A] to-forest" label="2027 progress" />
+          <ProgressBar value={pct(done, total)} className="mt-6 h-2" color="bg-gradient-to-r from-royal via-dusk to-forest" label="2027 progress" />
           <p className="mt-2 text-xs text-ink-soft">
             {done} of {total} objectives completed across all three boards
           </p>

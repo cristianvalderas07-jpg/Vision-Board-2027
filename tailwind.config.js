@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 const v = (name) => `rgb(var(--${name}) / <alpha-value>)`
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -14,12 +15,14 @@ export default {
         soft: v('soft'),
         line: v('line'),
         stamp: v('stamp'),
-        navy: '#14254A',
-        royal: '#2648A0',
+        // decorative brand colours: deeper in light mode, softer/brighter at night
+        navy: v('c-navy'),
+        royal: v('c-royal'),
+        dusk: v('c-dusk'),
         sky: '#D6E2F0',
-        burgundy: '#8A1F3B',
+        burgundy: v('c-burgundy'),
         sage: '#9BB08F',
-        forest: '#2F5A3C',
+        forest: v('c-forest'),
         cream: '#F7F1E5',
         sunflower: '#E3B23C',
       },
@@ -42,6 +45,7 @@ export default {
         drawer: { '0%': { transform: 'translateX(100%)' }, '100%': { transform: 'translateX(0)' } },
         draw: { '0%': { strokeDashoffset: 400 }, '100%': { strokeDashoffset: 0 } },
         wobble: { '0%,100%': { transform: 'rotate(0)' }, '25%': { transform: 'rotate(-4deg)' }, '75%': { transform: 'rotate(4deg)' } },
+        'record-out': { '0%': { transform: 'translateX(-45%)' }, '100%': { transform: 'translateX(0)' } },
       },
       animation: {
         stamp: 'stamp .45s cubic-bezier(.2,.8,.2,1) both',

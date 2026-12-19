@@ -257,7 +257,7 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
       tabIndex={0}
       role="button"
       aria-label={o.title}
-      className={cx('group relative cursor-pointer animate-rise outline-none transition duration-300 hover:z-10 hover:-translate-y-1 hover:rotate-0 focus-visible:ring-2 focus-visible:ring-accent', tilt, polaroid ? 'bg-white p-2.5 pb-1 shadow-polaroid' : 'overflow-hidden rounded-[3px] bg-card shadow-paper hover:shadow-lift')}
+      className={cx('group relative cursor-pointer animate-rise outline-none transition duration-300 hover:z-10 hover:-translate-y-1 hover:rotate-0 focus-visible:ring-2 focus-visible:ring-accent', tilt, polaroid ? 'bg-[rgb(var(--polaroid))] p-2.5 pb-1 shadow-polaroid' : 'overflow-hidden rounded-[3px] bg-card shadow-paper hover:shadow-lift')}
       style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
     >
       {h % 4 === 0 && <span className="tape -top-3 left-1/2 z-10 -translate-x-1/2 rotate-[-3deg]" />}
@@ -338,7 +338,7 @@ function NoteCard({ note }: { note: StickyNote }) {
   const confirm = useConfirm()
   const h = hash(note.id)
   return (
-    <div className={cx('group relative p-4 pb-3 shadow-paper', NOTE_BG[note.color])} style={{ transform: `rotate(${[-2, 1.5, -1, 2.2][h % 4]}deg)` }}>
+    <div className={cx('note-paper group relative p-4 pb-3 shadow-paper', NOTE_BG[note.color])} style={{ transform: `rotate(${[-2, 1.5, -1, 2.2][h % 4]}deg)` }}>
       <span className="absolute -top-2 left-1/2 h-4 w-12 -translate-x-1/2 rotate-[-2deg] bg-white/50" />
       <AutoText value={note.text} onSave={(v) => update('sticky_notes', note.id, { text: v })} multiline rows={3} placeholder="Write a note…" className="hand min-h-[84px] w-full resize-none bg-transparent text-[23px] leading-[1.05] text-[#3a332c] outline-none placeholder:text-[#3a332c]/40" ariaLabel="Sticky note" />
       <div className="mt-1 flex items-center gap-1.5 opacity-70 transition group-focus-within:opacity-100 group-hover:opacity-100">

@@ -13,6 +13,12 @@ export interface Profile extends Base {
   email: string
   display_name: string
   theme: PersonTheme
+  // added by migration 006 (may be missing on older databases)
+  appearance?: 'light' | 'dark' | null
+  sound_enabled?: boolean
+  sound_volume?: number
+  spotify_name?: string | null
+  spotify_connected_at?: string | null
 }
 
 export interface Board extends Base {
@@ -222,6 +228,77 @@ export interface RelationshipMilestone extends Base {
   updated_by: string | null
 }
 
+export type MusicKind = 'track' | 'album' | 'playlist' | 'artist' | 'other'
+export interface MusicTrack extends Base {
+  kind: MusicKind
+  title: string
+  artist: string | null
+  album: string | null
+  artwork_url: string | null
+  artwork_path: string | null
+  spotify_url: string | null
+  spotify_id: string | null
+  spotify_uri: string | null
+  duration_ms: number | null
+  release_date: string | null
+  source: 'spotify' | 'link' | 'manual'
+  created_by: string | null
+}
+export interface MusicCollection extends Base {
+  title: string
+  description: string | null
+  color: string | null
+  position: number
+  spotify_playlist_id: string | null
+  spotify_playlist_url: string | null
+  spotify_synced_at: string | null
+  spotify_synced_by: string | null
+  created_by: string | null
+}
+export interface PlaylistItem extends Base {
+  collection_id: string
+  track_id: string
+  note: string | null
+  favourite: boolean
+  position: number
+  added_by: string | null
+}
+export interface SongOfMonth extends Base {
+  month: string
+  scope: Theme
+  track_id: string
+  note: string | null
+  selected_by: string | null
+  selected_at: string
+}
+export interface AlbumOfMonth extends Base {
+  month: string
+  scope: PersonTheme
+  track_id: string
+  rating: number | null
+  review: string | null
+  favourite_track: string | null
+  selected_by: string | null
+  selected_at: string
+}
+export interface MusicMemory extends Base {
+  track_id: string
+  title: string
+  story: string | null
+  memory_date: string | null
+  memory_id: string | null
+  added_by: string | null
+}
+export interface MusicDiaryEntry extends Base {
+  entry_date: string
+  scope: Theme
+  prompt: string | null
+  body: string
+  track_id: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+
 export interface Tables {
   profiles: Profile
   boards: Board
@@ -245,6 +322,13 @@ export interface Tables {
   shared_experiences: SharedExperience
   experience_logs: ExperienceLog
   relationship_milestones: RelationshipMilestone
+  music_tracks: MusicTrack
+  music_collections: MusicCollection
+  playlist_items: PlaylistItem
+  songs_of_the_month: SongOfMonth
+  albums_of_the_month: AlbumOfMonth
+  music_memories: MusicMemory
+  music_diary_entries: MusicDiaryEntry
 }
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
@@ -252,6 +336,7 @@ export const TABLES: TableName[] = [
   'monthly_reflections', 'memories', 'bucket_list_items', 'dream_jar_items', 'achievements',
   'quotes', 'activity_log', 'bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration',
   'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones',
+  'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

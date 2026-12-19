@@ -155,7 +155,7 @@ export default function Timeline() {
 }
 
 function Dot({ scope, filled, big }: { scope: Theme; filled: boolean; big?: boolean }) {
-  const c = scope === 'blue' ? 'border-royal bg-royal' : scope === 'green' ? 'border-forest bg-forest' : 'border-[#4F6D8A] bg-[#4F6D8A]'
+  const c = scope === 'blue' ? 'border-royal bg-[#2648A0]' : scope === 'green' ? 'border-forest bg-[#2F5A3C]' : 'border-dusk bg-[#4F6D8A]'
   return (
     <span
       className={cx('absolute rounded-full border-2', big ? '-left-[31px] top-5 h-3.5 w-3.5 md:-left-[47px]' : '-left-[29px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 md:-left-[45px]', c, !filled && 'bg-paper')}

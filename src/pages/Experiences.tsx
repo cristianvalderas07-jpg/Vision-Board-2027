@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus, Check, Trash2, Repeat, ChevronDown } from 'lucide-react'
 import { useData } from '../store/data'
+import { play } from '../lib/sound'
 import { AutoText, EmptyState, useConfirm, fireConfetti } from '../components/ui'
 import { Leaf, Football } from '../components/Illustrations'
 import type { SharedExperience } from '../lib/types'
@@ -103,7 +104,8 @@ function MonthlyRow({ e }: { e: SharedExperience }) {
     const existing = logs.find((l) => l.month === m)
     if (existing) return removeWithUndo('experience_logs', existing, { message: `${monthName(m)} unticked` })
     await insert('experience_logs', { experience_id: e.id, month: m, done_by: user?.id ?? null })
-    fireConfetti()
+    play('complete')
+      fireConfetti()
     log('completed', 'experience', `ticked off “${e.title}” for ${monthName(m)}`, e.id, 'shared')
   }
   return (
@@ -178,7 +180,8 @@ function OnceRow({ e }: { e: SharedExperience }) {
           const done = !e.done
           update('shared_experiences', e.id, { done, done_at: done ? new Date().toISOString() : null, done_by: done ? user?.id ?? null : null })
           if (done) {
-            fireConfetti()
+            play('complete')
+      fireConfetti()
             log('completed', 'experience', `did “${e.title}”`, e.id, 'shared')
           }
         }}

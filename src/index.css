@@ -13,6 +13,14 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------ themes */
+:root {
+  --c-navy: 20 37 74;
+  --c-royal: 38 72 160;
+  --c-dusk: 79 109 138;
+  --c-burgundy: 138 31 59;
+  --c-forest: 47 90 60;
+  --polaroid: 255 255 255;
+}
 :root,
 [data-theme='home'] {
   --paper: 246 240 228;
@@ -59,6 +67,19 @@
   --stamp: 138 46 59;
 }
 
+/* Our Soundtrack: record-shop paper, ink black, a vermilion label accent */
+[data-theme='vinyl'] {
+  --paper: 243 238 229;
+  --card: 251 248 242;
+  --ink: 29 27 26;
+  --ink-soft: 110 103 96;
+  --accent: 194 65 45;
+  --accent2: 79 109 138;
+  --soft: 232 225 212;
+  --line: 220 211 196;
+  --stamp: 194 65 45;
+}
+
 /* Our First Home: the shared palette, a little warmer and more architectural */
 [data-theme='nest'] {
   --paper: 242 237 227;
@@ -72,17 +93,121 @@
   --stamp: 143 76 60;
 }
 
+/* ------------------------------------------------------------- dark mode
+ * A night-time scrapbook: warm charcoal paper, muted cream ink, each space
+ * keeping its own colour (navy for Cristian, forest for Paige, blue-green
+ * together). Photos and polaroids stay as "real" objects on the page. */
+.dark {
+  color-scheme: dark;
+  --c-navy: 170 190 228;
+  --c-royal: 128 158 230;
+  --c-dusk: 143 176 207;
+  --c-burgundy: 229 140 161;
+  --c-forest: 156 196 154;
+  --polaroid: 236 230 218;
+}
+.dark,
+.dark [data-theme='home'] {
+  --paper: 23 21 19;
+  --card: 33 30 27;
+  --ink: 236 228 213;
+  --ink-soft: 168 158 144;
+  --accent: 143 172 206;
+  --accent2: 156 184 146;
+  --soft: 46 42 37;
+  --line: 64 58 51;
+  --stamp: 222 126 148;
+}
+.dark [data-theme='blue'] {
+  --paper: 12 20 37;
+  --card: 20 31 54;
+  --ink: 226 232 244;
+  --ink-soft: 150 166 198;
+  --accent: 118 150 232;
+  --accent2: 206 98 128;
+  --soft: 27 41 70;
+  --line: 44 61 98;
+  --stamp: 214 112 138;
+}
+.dark [data-theme='green'] {
+  --paper: 14 27 19;
+  --card: 22 39 28;
+  --ink: 228 236 220;
+  --ink-soft: 160 182 160;
+  --accent: 140 192 142;
+  --accent2: 232 192 92;
+  --soft: 30 50 36;
+  --line: 48 72 54;
+  --stamp: 152 204 144;
+}
+.dark [data-theme='shared'] {
+  --paper: 15 25 29;
+  --card: 23 36 41;
+  --ink: 236 230 216;
+  --ink-soft: 160 172 172;
+  --accent: 134 168 204;
+  --accent2: 152 182 146;
+  --soft: 32 46 51;
+  --line: 52 68 72;
+  --stamp: 222 126 148;
+}
+.dark [data-theme='nest'] {
+  --paper: 22 24 26;
+  --card: 31 34 37;
+  --ink: 232 230 222;
+  --ink-soft: 160 164 166;
+  --accent: 138 172 196;
+  --accent2: 156 184 146;
+  --soft: 42 45 46;
+  --line: 60 63 64;
+  --stamp: 214 140 118;
+}
+.dark [data-theme='vinyl'] {
+  --paper: 18 17 16;
+  --card: 28 26 25;
+  --ink: 238 232 222;
+  --ink-soft: 166 158 148;
+  --accent: 232 104 82;
+  --accent2: 150 178 210;
+  --soft: 40 37 35;
+  --line: 60 56 52;
+  --stamp: 232 104 82;
+}
+.dark .paper-grain {
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+.dark .shadow-paper,
+.dark .card-paper {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 22px -10px rgb(0 0 0 / 0.7);
+}
+.dark .note-paper {
+  filter: brightness(0.9) saturate(0.95);
+}
+/* gentle cross-fade while switching themes (no flash) */
+html.theme-anim,
+html.theme-anim * {
+  transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, fill 0.35s ease !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 body {
   @apply bg-paper font-sans text-ink antialiased;
-  overscroll-behavior-y: none;
 }
-html,
-body {
+/*
+ * Mouse-wheel fix. Only the root element clips sideways overflow.
+ * Previously `body` had `overflow-x: hidden`, which silently turns body into its
+ * own scroll container (overflow-y computes to auto), and `overscroll-behavior-y:
+ * none` on it then stopped every wheel scroll from reaching the page.
+ * `clip` hides overflow without creating a scroll container; `hidden` is the
+ * fallback for older Safari (on <html> it is harmless — it applies to the viewport).
+ */
+html {
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* subtle paper grain */
@@ -140,7 +265,7 @@ body {
     @apply border-ink bg-ink text-card hover:border-ink;
   }
   .polaroid {
-    @apply bg-white p-2 pb-8 shadow-polaroid;
+    @apply bg-[rgb(var(--polaroid))] p-2 pb-8 shadow-polaroid;
   }
   .tape {
     @apply pointer-events-none absolute h-6 w-20 opacity-80;

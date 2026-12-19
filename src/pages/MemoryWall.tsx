@@ -5,6 +5,8 @@ import { useToast } from '../store/toast'
 import { PageHeader, ScopeChips } from '../components/PageHeader'
 import { Sheet, StoredImage, UploadButton, EmptyState, AutoText, useConfirm } from '../components/ui'
 import { Frog } from '../components/Illustrations'
+import { SongsForMemory } from './soundtrack/Remind'
+import { Music } from 'lucide-react'
 import type { Memory, Theme } from '../lib/types'
 import { fmtDate, todayISO, cx } from '../lib/utils'
 
@@ -107,6 +109,11 @@ export default function MemoryWall() {
                   >
                     {i % 4 === 1 && <span className="tape -top-3 left-1/2 -translate-x-1/2 rotate-[4deg]" />}
                     <StoredImage path={m.path} ratio={1} />
+                    {db.music_memories.some((x) => x.memory_id === m.id) && (
+                      <span className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#1d1b1a]/80 text-[#f1ebe1]" title="This memory has a song">
+                        <Music size={14} />
+                      </span>
+                    )}
                     <div className="absolute inset-x-2 bottom-1.5 flex items-baseline justify-between gap-2 text-[#3a332c]">
                       <span className="hand truncate text-[19px] leading-tight">{m.caption || fmtDate(m.memory_date, { day: 'numeric', month: 'short' })}</span>
                     </div>
@@ -148,6 +155,7 @@ function MemorySheet({ id, onClose, nameOf }: { id: string | null; onClose: () =
             <label className="label">Whose memory</label>
             <ScopeChips value={m.scope} onChange={(scope: Theme) => update('memories', m.id, { scope })} includeAll={false} />
           </div>
+          <SongsForMemory memoryId={m.id} />
           <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
             <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={!!m.in_wrapped} onChange={(e) => update('memories', m.id, { in_wrapped: e.target.checked })} />
             Include in “Our 2027” (the end-of-year retrospective)

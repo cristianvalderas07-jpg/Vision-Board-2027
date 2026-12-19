@@ -49,10 +49,10 @@ export default function Login() {
               Supabase isn’t connected yet, so this is a <b className="text-ink">demo</b> saved only in this browser. Pick who you are to look around:
             </p>
             <div className="mt-5 grid gap-3">
-              <button className="btn bg-navy text-white" onClick={() => backend.signIn('blue', '')}>
+              <button className="btn bg-[#14254A] text-white" onClick={() => backend.signIn('blue', '')}>
                 <Football size={18} /> Open as Cristian (blue)
               </button>
-              <button className="btn bg-forest text-white" onClick={() => backend.signIn('green', '')}>
+              <button className="btn bg-[#2F5A3C] text-white" onClick={() => backend.signIn('green', '')}>
                 <Sunflower size={18} /> Open as Paige (green)
               </button>
             </div>

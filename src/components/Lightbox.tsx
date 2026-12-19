@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, X, ArrowUpRight } from 'lucide-react'
 import { useImageUrl } from '../store/imageUrls'
 import { cx } from '../lib/utils'
+import { lockScroll } from './ui'
 
 export interface LightboxImage {
   path: string
@@ -31,11 +32,10 @@ export function Lightbox({ images, index, onClose, onOpenGoal }: { images: Light
       if (e.key === 'ArrowLeft') go(-1)
     }
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      unlock()
     }
   })
 

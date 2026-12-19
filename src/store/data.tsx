@@ -6,6 +6,7 @@ import { BADGES, badgeByKey } from '../lib/achievements'
 import { prepareImage, imagePath } from '../lib/images'
 import { primeUrl } from './imageUrls'
 import { useToast } from './toast'
+import { play } from '../lib/sound'
 
 const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
 
@@ -38,6 +39,7 @@ const Ctx = createContext<DataApi>(null as unknown as DataApi)
 export const useData = () => useContext(Ctx)
 
 const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones'])
+const ADD_SOUND = new Set<string>(['objectives', 'memories', 'bucket_list_items', 'dream_jar_items', 'timeline_events', 'home_items', 'home_inspiration', 'relationship_milestones', 'shared_experiences', 'sticky_notes', 'quotes', 'bingo_cards', 'playlist_items', 'music_memories', 'music_diary_entries', 'music_collections'])
 const CREATED_BY = new Set<TableName>(['categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -164,6 +166,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (STAMPED.has(table)) full.updated_by = user.id
       }
       patchLocal(table, (l) => (table === 'activity_log' ? [full, ...l] : [...l, full]))
+      if (ADD_SOUND.has(table)) play('add')
       try {
         const saved = await backend.insert(table, full)
         patchLocal(table, (l) => l.map((r) => (r.id === full.id ? saved : r)))
@@ -205,6 +208,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     async (table, row, opts = {}) => {
       const children = opts.children ?? []
       patchLocal(table, (l) => l.filter((r) => r.id !== (row as any).id))
+      play('remove')
       children.forEach((c) => patchLocal(c.table, (l) => l.filter((r) => !c.rows.some((x) => x.id === r.id))))
       let undone = false
       try {

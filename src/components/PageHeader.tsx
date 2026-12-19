@@ -33,7 +33,7 @@ export function ScopeChips({ value, onChange, includeAll = true }: { value: Them
     <div className="flex flex-wrap gap-1.5">
       {opts.map((o) => (
         <button key={o} type="button" className={cx('chip', value === o && 'chip-on')} onClick={() => onChange(o)}>
-          {o !== 'all' && <span className={cx('h-2 w-2 rounded-full', o === 'blue' ? 'bg-royal' : o === 'green' ? 'bg-forest' : 'bg-gradient-to-r from-royal to-forest')} />}
+          {o !== 'all' && <span className={cx('h-2 w-2 rounded-full', o === 'blue' ? 'bg-[#2648A0]' : o === 'green' ? 'bg-[#2F5A3C]' : 'bg-gradient-to-r from-royal to-forest')} />}
           {o === 'all' ? 'Everything' : label(o)}
         </button>
       ))}

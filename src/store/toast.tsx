@@ -31,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={t.id}
             role="status"
             className={`pointer-events-auto flex max-w-md animate-rise items-center gap-3 rounded-md px-4 py-3 text-sm shadow-lift ${
-              t.tone === 'error' ? 'bg-burgundy text-cream' : t.tone === 'badge' ? 'bg-[#2A2622] text-cream' : 'bg-[#2A2622] text-cream'
+              t.tone === 'error' ? 'bg-[#8A1F3B] text-cream' : t.tone === 'badge' ? 'bg-[#2A2622] text-cream' : 'bg-[#2A2622] text-cream'
             }`}
           >
             <span className="flex-1">{t.message}</span>

@@ -22,6 +22,8 @@ export interface Backend {
   uploadImage(path: string, blob: Blob): Promise<void>
   removeImages(paths: string[]): Promise<void>
   imageUrls(paths: string[]): Promise<Record<string, string>>
+  /** Call a Supabase Edge Function as the signed-in user (not available in demo mode) */
+  invoke<T = any>(fn: string, body: Record<string, any>): Promise<T>
 }
 
 const ORDER: Partial<Record<TableName, string>> = {
@@ -36,9 +38,14 @@ const ORDER: Partial<Record<TableName, string>> = {
   home_items: 'position',
   shared_experiences: 'position',
   relationship_milestones: 'milestone_date',
+  music_collections: 'position',
+  playlist_items: 'position',
+  songs_of_the_month: 'selected_at',
+  albums_of_the_month: 'selected_at',
+  music_diary_entries: 'entry_date',
 }
 
-const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones'])
+const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries'])
 /** Tables the database doesn't have yet (migration 004 not run) */
 export const missingTables = new Set<TableName>()
 
@@ -139,6 +146,19 @@ class SupabaseBackend implements Backend {
   async removeImages(paths: string[]) {
     if (!paths.length) return
     await this.sb.storage.from('vision').remove(paths)
+  }
+  async invoke<T = any>(fn: string, body: Record<string, any>): Promise<T> {
+    const { data, error } = await this.sb.functions.invoke(fn, { body })
+    if (error) {
+      let msg = error.message
+      try {
+        const ctx = (error as any).context
+        if (ctx?.json) msg = (await ctx.json())?.error ?? msg
+      } catch {}
+      throw new Error(msg)
+    }
+    if ((data as any)?.error) throw new Error((data as any).error)
+    return data as T
   }
   async imageUrls(paths: string[]) {
     const out: Record<string, string> = {}
@@ -264,6 +284,13 @@ class DemoBackend implements Backend {
     }
     if (table === 'bingo_cards') db.bingo_card_items = db.bingo_card_items.filter((r) => r.card_id !== id)
     if (table === 'shared_experiences') db.experience_logs = db.experience_logs.filter((r) => r.experience_id !== id)
+    if (table === 'music_collections') db.playlist_items = db.playlist_items.filter((r) => r.collection_id !== id)
+    if (table === 'music_tracks') {
+      db.playlist_items = db.playlist_items.filter((r) => r.track_id !== id)
+      db.songs_of_the_month = db.songs_of_the_month.filter((r) => r.track_id !== id)
+      db.albums_of_the_month = db.albums_of_the_month.filter((r) => r.track_id !== id)
+      db.music_memories = db.music_memories.filter((r) => r.track_id !== id)
+    }
     if (table === 'categories') db.objectives.forEach((o) => o.category_id === id && (o.category_id = null))
     this.save(db)
     this.emit(table, 'DELETE', null, { id })
@@ -298,6 +325,9 @@ class DemoBackend implements Backend {
       if (this.urlCache[p]) out[p] = this.urlCache[p]
     }
     return out
+  }
+  async invoke<T = any>(): Promise<T> {
+    throw new Error('Spotify isn’t available in demo mode — paste a Spotify link or type the song in.')
   }
   reset() {
     localStorage.removeItem(DB_KEY)

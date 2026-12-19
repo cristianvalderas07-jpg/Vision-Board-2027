@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { BadgeArt } from '../components/BadgeArt'
 import { fireConfetti } from '../components/ui'
 import type { BadgeDef } from '../lib/achievements'
+import { play } from '../lib/sound'
 
 interface Celebration {
   eyebrow: string
@@ -18,6 +19,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const [c, setC] = useState<Celebration | null>(null)
   const show = useCallback((x: Celebration) => {
     setC(x)
+    play('bingo')
     fireConfetti()
   }, [])
   return (

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { ArrowLeft, Pencil, Trash2, Plus, X, Loader2, Check } from 'lucide-react'
 import { useData } from '../store/data'
+import { play } from '../lib/sound'
 import { useToast } from '../store/toast'
 import { Sheet, StoredImage, UploadButton, EmptyState, AutoText, ProgressBar, useConfirm, fireConfetti } from '../components/ui'
 import { Lightbox } from '../components/Lightbox'
@@ -257,7 +258,7 @@ function Wishlist() {
                 {it.description && <p className="line-clamp-2 text-xs text-ink-soft">{it.description}</p>}
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-medium tabular-nums">{money(it.status === 'purchased' ? it.actual_price ?? it.estimated_price : it.estimated_price)}</span>
-                  <span className={cx('rounded-full px-2 py-0.5 text-[10.5px] font-medium', it.status === 'purchased' ? 'bg-[#DDEBCF] text-forest' : it.status === 'planning' ? 'bg-[#F5E7BF] text-[#6b4f1d]' : 'bg-ink/[.06] text-ink-soft')}>{STATUS.find((s) => s.v === it.status)?.l}</span>
+                  <span className={cx('rounded-full px-2 py-0.5 text-[10.5px] font-medium', it.status === 'purchased' ? 'bg-[#DDEBCF] text-[#2F5A3C] dark:bg-[#24402C] dark:text-[#BFE0B8]' : it.status === 'planning' ? 'bg-[#F5E7BF] text-[#6b4f1d] dark:bg-[#43381A] dark:text-[#F1D58C]' : 'bg-ink/[.06] text-ink-soft')}>{STATUS.find((s) => s.v === it.status)?.l}</span>
                   {it.priority === 'high' && <span className="text-[10.5px] font-medium text-stamp">High priority</span>}
                 </div>
               </div>
@@ -313,7 +314,8 @@ function ItemForm({ it, onDone }: { it: HomeItem | null; onDone: () => void }) {
     if (it) {
       await update('home_items', it.id, row)
       if (it.status !== 'purchased' && f.status === 'purchased') {
-        fireConfetti()
+        play('complete')
+      fireConfetti()
         log('purchased', 'home', `bought “${row.name}” for our home`, it.id, 'shared')
       }
     } else {
@@ -475,7 +477,7 @@ function Budget() {
               ))}
             </select>
           </div>
-          <ProgressBar value={pct(spent, budget || 1)} className="mt-4 h-2" color={spent > budget && budget ? 'bg-burgundy' : 'bg-accent'} label="Budget used" />
+          <ProgressBar value={pct(spent, budget || 1)} className="mt-4 h-2" color={spent > budget && budget ? 'bg-[#8A1F3B]' : 'bg-accent'} label="Budget used" />
           <p className="mt-1.5 text-xs text-ink-soft">{budget ? `${pct(spent, budget)}% of the budget spent` : 'Type a number above to set the budget'}</p>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -647,7 +649,7 @@ function DreamHome() {
             </div>
           </div>
         </div>
-        <div className="relative overflow-hidden bg-[#E4ECE0] p-6 text-[#24412e] shadow-paper">
+        <div className="relative overflow-hidden bg-[#E4ECE0] p-6 text-[#24412e] shadow-paper dark:bg-[#1C2E22] dark:text-[#CFE3C8]">
           <Sprig className="absolute -right-6 -top-4 h-40 rotate-12 text-forest/25" />
           <div className="relative text-xs uppercase tracking-[0.18em] opacity-70">Home, in one line</div>
           <AutoText
@@ -656,7 +658,7 @@ function DreamHome() {
             multiline
             rows={3}
             placeholder="Write the line you’d frame above the door…"
-            className="hand relative mt-1 w-full resize-none bg-transparent text-[26px] leading-tight outline-none placeholder:text-[#24412e]/45"
+            className="hand relative mt-1 w-full resize-none bg-transparent text-[26px] leading-tight outline-none placeholder:text-current placeholder:opacity-45"
             ariaLabel="Our home motto"
           />
         </div>

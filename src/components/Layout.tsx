@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, Link, useLocation } from 'react-router-dom'
-import { Home, CalendarRange, Images, ListChecks, Sparkles, MoreHorizontal, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Database } from 'lucide-react'
+import { Home, CalendarRange, Images, ListChecks, Sparkles, MoreHorizontal, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Database, Disc3 } from 'lucide-react'
 import { useData } from '../store/data'
 import { isDemo } from '../lib/backend'
 import { Football, Dragonfly, TwoHearts } from './Illustrations'
+import { ThemeToggle, SoundToggle } from './Toggles'
+import { Vinyl } from './music/Music'
 import { Sheet } from './ui'
 import { cx } from '../lib/utils'
 import type { Theme } from '../lib/types'
@@ -39,7 +41,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { t: 'green', to: '/vision/green' },
     { t: 'shared', to: '/vision/shared' },
   ]
-  const moreActive = [...SECONDARY, ...TOGETHER, ...EXTRA].some((x) => loc.pathname.startsWith(x.to))
+  const moreActive = [...SECONDARY, ...TOGETHER, ...EXTRA, { to: '/soundtrack' }].some((x) => loc.pathname.startsWith(x.to))
 
   return (
     <div className="min-h-[100dvh]">
@@ -55,39 +57,45 @@ export function Layout({ children }: { children: ReactNode }) {
       )}
       {/* ---------- desktop top bar ---------- */}
       <header className="no-print sticky top-0 z-40 hidden border-b border-line/70 bg-paper/85 backdrop-blur-md md:block">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-6">
-          <Link to="/" className="flex items-baseline gap-2">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-6">
+          <Link to="/" className="flex shrink-0 items-baseline gap-2">
             <span className="h-display text-xl">Vision Board</span>
             <span className="hand text-2xl text-stamp">2027</span>
           </Link>
-          <nav className="flex flex-1 items-center gap-1 text-[13px]">
+          <nav className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[13px]">
             <TopLink to="/" end>
               Home
             </TopLink>
             {visions.map((v) => (
               <TopLink key={v.t} to={v.to}>
                 <span className={v.t === 'blue' ? 'text-royal' : v.t === 'green' ? 'text-forest' : ''}>{visionIcon(v.t, 15)}</span>
-                {boardLabel(v.t)}
+                    <span className="whitespace-nowrap">{boardLabel(v.t)}</span>
               </TopLink>
             ))}
-            <span className="mx-2 h-5 w-px bg-line" />
+            <TopLink to="/soundtrack">
+              <Disc3 size={15} className="text-[#c2412d] dark:text-[#e8684f]" />
+              Soundtrack
+            </TopLink>
+            <span className="mx-1.5 hidden h-5 w-px bg-line 2xl:block" />
             {SECONDARY.map((s) => (
-              <TopLink key={s.to} to={s.to}>
-                {s.label}
-              </TopLink>
+              <span key={s.to} className="hidden 2xl:contents">
+                <TopLink to={s.to}>{s.label}</TopLink>
+              </span>
             ))}
           </nav>
-          <span className={cx('h-2 w-2 rounded-full', live ? 'bg-[#6FA36B]' : 'bg-ink/25')} title={live ? 'Live — syncing' : 'Reconnecting…'} />
-          <button className="btn-icon" onClick={() => setMore(true)} aria-label="More">
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', live ? 'bg-[#6FA36B]' : 'bg-ink/25')} title={live ? 'Live — syncing' : 'Reconnecting…'} />
+          <SoundToggle />
+          <ThemeToggle />
+          <button className="btn-icon shrink-0" onClick={() => setMore(true)} aria-label="More">
             <MoreHorizontal size={20} />
           </button>
         </div>
       </header>
 
-      <main className="pb-nav">{children}</main>
+      <main className="pb-nav overflow-x-clip">{children}</main>
 
       {/* ---------- mobile bottom nav ---------- */}
-      <nav className="no-print safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-[#FFFCF5]/95 backdrop-blur-md md:hidden">
+      <nav className="no-print safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-card/95 backdrop-blur-md md:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5">
           <BottomLink to="/" end label="Home" icon={<Home size={21} strokeWidth={1.6} />} />
           {visions.map((v) => (
@@ -101,6 +109,21 @@ export function Layout({ children }: { children: ReactNode }) {
       </nav>
 
       <Sheet open={more} onClose={() => setMore(false)} title="Our 2027" eyebrow="Explore" variant="dialog">
+        <div className="mb-3 flex items-center justify-between rounded-sm border border-line bg-card/60 px-3 py-2">
+          <span className="text-sm text-ink-soft">Appearance & sounds</span>
+          <span className="flex items-center gap-1">
+            <SoundToggle />
+            <ThemeToggle />
+          </span>
+        </div>
+        <Link to="/soundtrack" onClick={() => setMore(false)} className="relative mb-3 flex items-center gap-3 overflow-hidden bg-[#1d1b1a] p-4 text-[#f1ebe1] shadow-paper">
+          <Vinyl size={64} label="#c2412d" className="shrink-0" />
+          <span>
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.3em] text-[#e8684f]">New</span>
+            <span className="h-display block text-xl leading-tight">Our Soundtrack 2027</span>
+            <span className="block text-xs text-white/60">Songs of the month, playlists, music diary</span>
+          </span>
+        </Link>
         <div className="grid grid-cols-2 gap-3 pb-2">
           {[...SECONDARY, ...TOGETHER, ...EXTRA].map((s) => (
             <Link
@@ -129,7 +152,7 @@ function TopLink({ to, children, end }: { to: string; children: ReactNode; end?:
       to={to}
       end={end}
       className={({ isActive }) =>
-        cx('flex items-center gap-1.5 rounded-full px-3 py-1.5 transition', isActive ? 'bg-ink text-card' : 'text-ink-soft hover:bg-ink/5 hover:text-ink')
+        cx('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 transition', isActive ? 'bg-ink text-card' : 'text-ink-soft hover:bg-ink/5 hover:text-ink')
       }
     >
       {children}
@@ -145,7 +168,7 @@ function BottomLink({ to, label, icon, end, tone }: { to: string; label: string;
       className={({ isActive }) =>
         cx(
           'relative flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium transition',
-          isActive ? (tone === 'blue' ? 'text-royal' : tone === 'green' ? 'text-forest' : tone === 'shared' ? 'text-[#4F6D8A]' : 'text-ink') : 'text-ink-soft',
+          isActive ? (tone === 'blue' ? 'text-royal' : tone === 'green' ? 'text-forest' : tone === 'shared' ? 'text-dusk' : 'text-ink') : 'text-ink-soft',
         )
       }
     >

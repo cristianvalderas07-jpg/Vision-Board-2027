@@ -128,13 +128,13 @@ export function BoardCover({ theme, className = '' }: { theme: Theme; className?
   if (b?.cover_path) return <StoredImage path={b.cover_path} className={cx('h-full w-full', className)} />
 
   return (
-    <div className={cx('relative h-full w-full overflow-hidden', theme === 'blue' ? 'bg-[#DCE6F2]' : theme === 'green' ? 'bg-[#E3EAD5]' : 'bg-[#EEE6D6]', className)}>
+    <div className={cx('relative h-full w-full overflow-hidden', theme === 'blue' ? 'bg-[#DCE6F2] dark:bg-[#16223B]' : theme === 'green' ? 'bg-[#E3EAD5] dark:bg-[#18291D]' : 'bg-[#EEE6D6] dark:bg-[#1C2A2E]', className)}>
       {theme === 'blue' && (
         <>
           <PitchLines className="absolute inset-0 h-full w-full text-navy/15" />
           <div className="absolute inset-x-0 top-0 flex h-3">
             {Array.from({ length: 16 }, (_, i) => (
-              <div key={i} className={cx('flex-1', i % 2 ? 'bg-burgundy/80' : 'bg-royal/80')} />
+              <div key={i} className={cx('flex-1', i % 2 ? 'bg-[#8A1F3B]/80' : 'bg-[#2648A0]/80')} />
             ))}
           </div>
           <Ticket size={110} className="absolute bottom-4 right-4 rotate-[-6deg] text-navy" />

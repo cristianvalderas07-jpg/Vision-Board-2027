@@ -27,7 +27,7 @@ Open http://localhost:5173. With no Supabase keys the app runs in **demo mode**.
    ('paige@example.com',    'Paige',    'green')
    ```
    Paste it into a new query and **Run**.
-4. Run `003_fix_names.sql` and then `004_phase2.sql` the same way (new query → paste → Run).
+4. Run `003_fix_names.sql`, `004_phase2.sql`, `005_grants.sql` and `006_soundtrack_prefs.sql` the same way, in that order (new query → paste → Run).
 5. **Authentication → Users → Add user → Create new user.** Create one user for each of those two e-mails, set a password, and tick **Auto Confirm User**.
    - Only e-mails listed in `allowed_members` can ever get an account. The database rejects anyone else.
 6. **Authentication → Sign In / Providers → Email:** turn **off** "Allow new users to sign up". This is optional because the database already blocks strangers.
@@ -45,7 +45,9 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
    This *adds* tables and columns and changes nothing that exists. Your current bingo is copied into the new system automatically: same grid size, same goals in the same squares.
 3. Redeploy on Vercel (or just push). No new environment variables are needed.
 
-Both scripts can safely be run more than once. **Never re-run `001` or `002` on a live database** — they were for the first install only. Until `004` has been run, the app keeps working and shows a yellow banner on the new sections.
+Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027).
+
+All of these can safely be run more than once. **Never re-run `001` or `002` on a live database** — they were for the first install only. Until a migration has been run, the app keeps working and shows a yellow banner on the sections that need it.
 
 ## 2. Run it locally against Supabase
 
@@ -104,6 +106,77 @@ src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
 
+## Phase 3: scrolling, dark mode, sounds and Our Soundtrack 2027
+
+### Mouse-wheel fix (root cause)
+`body` had `overflow-x: hidden` (which silently makes body its own scroll container) **and** `overscroll-behavior-y: none` (which forbids that container from passing scrolls on to the page). Every wheel event landed on a box with nothing to scroll and nowhere to forward it. Touch scrolling and scrollbar dragging still worked, which is why it only showed up with a mouse. Now only `<html>` clips sideways overflow (`overflow-x: clip`), the decorations that poked out are contained, and the page-freeze behind open panels uses a proper lock on the root element. There are no JavaScript wheel handlers.
+
+### Light / dark
+- Use the sun/moon switch in the top bar (on a phone: **More**), or go to Settings → Appearance.
+- Each person's choice is saved in their own profile (after migration 006), with a copy on the device. It survives reloads, signing out and new devices. The very first visit follows the phone's or computer's own setting.
+- A tiny script in `index.html` applies the theme before anything is drawn, so there's no white flash.
+
+### Interface sounds
+- Eight original sounds (click, tap, toggle, added, completed, bingo, removed, song chosen), synthesised with the Web Audio API. No audio files and no libraries.
+- Default volume is 22%. Settings → Interface sounds has an on/off switch, a volume slider and preview buttons; the quick mute 🔈 is next to the theme switch.
+- Nothing plays until you interact. On iPhone (Safari 16.4+) the sounds use the "ambient" audio session, so they mix with Spotify instead of pausing it.
+
+### Our Soundtrack 2027
+Overview · **Song of the Month** (Cristian / Paige / Together × 12, with history kept) · **Our Playlist** (themed collections, favourites, drag to reorder, optional real Spotify playlist) · **Album of the Month** (rating 1–10, review, favourite track) · **Songs That Remind Us** (linked to Memory Wall photos; the photo then shows its song) · **Music Diary** · plus a music recap in Our 2027 (Wrapped).
+
+**Three ways to add a song — the first two need no setup at all:**
+1. **Paste a Spotify link** (Share → Copy link). Spotify's public oEmbed service gives the title and artwork; you type the artist. The song can then be played in an embedded Spotify player and opened in Spotify.
+2. **Type it in**, optionally with your own cover photo.
+3. **Search Spotify**, once the optional Spotify setup below is done.
+
+## Spotify (optional)
+
+What the official API allows right now (checked December 2026):
+- New apps start on Spotify's **Personal tier** (formerly "Development Mode").
+- The app **owner needs Spotify Premium**.
+- At most **5 people** can use the app. Each must be added by name and e-mail in the dashboard.
+- Search returns at most **10 results** per type.
+- Creating a playlist uses `POST /me/playlists`, and playlist contents use `/playlists/{id}/items`.
+- **Refresh tokens expire after 6 months.** The app then asks you to reconnect.
+
+The app does **not** read your listening history and never claims to.
+
+### Setup (about 15 minutes, done once)
+1. Go to https://developer.spotify.com/dashboard and choose **Create app**:
+   - **Redirect URI:** `https://YOUR-SITE.vercel.app/soundtrack/callback`. Use your real domain, with `https`. `localhost` isn't allowed; for local testing add `http://127.0.0.1:5173/soundtrack/callback` and open the app at that address.
+   - **APIs used:** Web API.
+2. In the app's **User Management**, add Cristian and Paige: the name and e-mail of each Spotify account.
+3. Copy the **Client ID** and **Client Secret**.
+4. Deploy the Edge Function. It keeps the secret and both people's tokens on the server:
+   ```bash
+   npm i -g supabase            # or: brew install supabase/tap/supabase
+   supabase login
+   supabase link --project-ref YOUR-PROJECT-REF
+   supabase secrets set SPOTIFY_CLIENT_ID=xxx SPOTIFY_CLIENT_SECRET=yyy \
+     SPOTIFY_REDIRECT_URIS=https://YOUR-SITE.vercel.app/soundtrack/callback
+   supabase functions deploy spotify
+   ```
+5. In Vercel, add the environment variable `VITE_SPOTIFY_CLIENT_ID` (the Client ID only, never the secret), then **Redeploy**.
+6. Each of you: **Settings → Spotify → Connect Spotify**.
+
+**How it's kept secure:**
+- The Client Secret exists only as a Supabase secret.
+- Tokens live in `spotify_connections`, which has RLS on and no policies or grants, so the browser can never read it.
+- The function checks your Supabase session and membership on every call.
+- The only permission requested is `playlist-modify-private`.
+
+**"Save as a Spotify playlist"** creates (or updates) a private playlist in the account of whoever presses it. The collection then shows when it was last synced and whether it has changed since. Anything not yet synced is labelled "Saved in Vision Board only — not on Spotify".
+
+## Environment variables
+
+| Where | Name | Needed for |
+|---|---|---|
+| Vercel | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | everything (without them: demo mode) |
+| Vercel | `VITE_SPOTIFY_CLIENT_ID` | optional Spotify search and playlist sync |
+| Supabase secrets | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URIS` | the `spotify` Edge Function |
+
+Never put the Supabase **service_role** key or the Spotify **Client Secret** in Vercel or in the code.
+
 ## What has been tested, and what hasn't
 
 **Tested here:**
@@ -119,7 +192,24 @@ src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, Buck
   - RLS hides data from non-members and blocks their writes;
   - one person can't edit the other's profile.
 
-**Not tested here** (no access to your Supabase project or to a real iPhone):
+**Phase 3, tested here:**
+- Real mouse-wheel events on all 25 routes, in light and dark.
+- Wheel scrolling inside panels while the page behind stays put.
+- No horizontal overflow at 375 px or on desktop, measured with the safety clip turned off.
+- The theme is kept separately per person across reloads and sign-outs.
+- Sounds: none before the first interaction; mute really silences them.
+- Every music flow in the demo:
+  - pasting a Spotify link, using a mocked oEmbed response in Spotify's documented format;
+  - keeping history when a song is changed;
+  - playlist favourites and removal;
+  - album ratings and the diary;
+  - Memory Wall songs;
+  - the Wrapped music slides.
+- Migrations 005 and 006 on Postgres, including re-runs. Spotify tokens are unreadable by signed-in users.
+- The Edge Function passes Deno's type check and answers correctly when unconfigured (503) and when unauthenticated (401).
+
+**Not tested here** (no access to your Supabase project, a real Spotify app or a real iPhone):
+- The real Spotify login, search and playlist sync.
 - Real logins.
 - Realtime delivery between two devices.
 - Signed photo links.
@@ -138,5 +228,3 @@ Please check these in your first session. Here's a 2-minute test: sign in on bot
   - "Save as PDF" uses the browser's print dialog. On iPhone that's Share → Print → pinch out → Save to Files.
   - "Save as images" downloads one PNG per slide. On iPhone Safari, each image may open in a new tab for you to save.
 - Currency for the home budget is chosen in the Budget tab (AUD by default).
-#   V i s i o n - B o a r d - 2 0 2 7  
- 

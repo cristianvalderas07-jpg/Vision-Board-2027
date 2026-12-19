@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Plus, Check, Trash2, ChevronDown } from 'lucide-react'
 import { useData } from '../store/data'
+import { play } from '../lib/sound'
 import { PageHeader } from '../components/PageHeader'
 import { AutoText, ProgressBar, EmptyState, useConfirm, fireConfetti } from '../components/ui'
 import { Football, Sunflower } from '../components/Illustrations'
@@ -67,6 +68,7 @@ function Row({ it }: { it: BucketItem }) {
     const done = !it.done
     update('bucket_list_items', it.id, { done, done_at: done ? new Date().toISOString() : null, done_by: done ? user?.id ?? null : null })
     if (done) {
+      play('complete')
       fireConfetti()
       log('completed', 'bucket', `ticked off “${it.title}”`, it.id, 'shared')
     }

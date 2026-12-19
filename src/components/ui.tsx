@@ -4,6 +4,21 @@ import { X, ImagePlus, Loader2 } from 'lucide-react'
 import { useImageUrl } from '../store/imageUrls'
 import { cx } from '../lib/utils'
 
+// ------------------------------------------------------------------ Scroll lock
+// Freezes the page behind sheets/viewers. Locks the root element (the page's
+// real scroller) and counts nested locks so closing an inner overlay never
+// unlocks the page while an outer one is still open.
+let locks = 0
+export function lockScroll() {
+  if (locks++ === 0) document.documentElement.style.overflow = 'hidden'
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    if (--locks === 0) document.documentElement.style.overflow = ''
+  }
+}
+
 // ------------------------------------------------------------------ Sheet
 // Bottom sheet on phones, side drawer / centred dialog on larger screens.
 export function Sheet({
@@ -22,11 +37,10 @@ export function Sheet({
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockScroll()
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      unlock()
     }
   }, [open, onClose])
   if (!open) return null
@@ -82,14 +96,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         createPortal(
           <div className="fixed inset-0 z-[90] flex items-end justify-center p-4 md:items-center">
             <div className="absolute inset-0 animate-fade bg-[#1d1a16]/50" onClick={() => close(false)} />
-            <div role="alertdialog" className="relative w-full max-w-sm animate-rise rounded-md bg-[#FFFCF5] p-6 text-[#26231F] shadow-lift">
+            <div role="alertdialog" data-theme="home" className="relative w-full max-w-sm animate-rise rounded-md bg-card p-6 text-ink shadow-lift">
               <h3 className="h-display text-xl">{state.title}</h3>
-              {state.body && <p className="mt-2 text-sm text-[#6E665C]">{state.body}</p>}
+              {state.body && <p className="mt-2 text-sm text-ink-soft">{state.body}</p>}
               <div className="mt-6 flex justify-end gap-2">
-                <button className="btn border border-[#DED3C0]" onClick={() => close(false)}>
+                <button className="btn border border-line" onClick={() => close(false)}>
                   Cancel
                 </button>
-                <button autoFocus className={cx('btn text-white', state.danger ? 'bg-burgundy' : 'bg-[#26231F]')} onClick={() => close(true)}>
+                <button autoFocus className={cx('btn', state.danger ? 'bg-[#8A1F3B] text-white' : 'bg-ink text-card')} onClick={() => close(true)}>
                   {state.confirm ?? 'Confirm'}
                 </button>
               </div>
@@ -132,13 +146,14 @@ export function StoredImage({
 
 // ------------------------------------------------------------------ Upload button
 export function UploadButton({
-  onFiles, multiple = false, children, className = 'btn-ghost', busy,
+  onFiles, multiple = false, children, className = 'btn-ghost', busy, icon = true,
 }: {
   onFiles: (files: File[]) => void | Promise<void>
   multiple?: boolean
   children?: ReactNode
   className?: string
   busy?: boolean
+  icon?: boolean
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -156,7 +171,7 @@ export function UploadButton({
         }}
       />
       <button type="button" className={className} onClick={() => ref.current?.click()} disabled={busy}>
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+        {busy ? <Loader2 size={16} className="animate-spin" /> : icon ? <ImagePlus size={16} /> : null}
         {children ?? 'Add photo'}
       </button>
     </>
@@ -338,7 +353,7 @@ export function PageLoader({ label = 'Opening the journal…' }: { label?: strin
 export function Avatar({ name, theme, size = 28 }: { name: string; theme?: string | null; size?: number }) {
   return (
     <span
-      className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-serif text-white', theme === 'green' ? 'bg-forest' : theme === 'blue' ? 'bg-navy' : 'bg-[#6E665C]')}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-serif text-white', theme === 'green' ? 'bg-[#2F5A3C]' : theme === 'blue' ? 'bg-[#14254A]' : 'bg-[#6E665C]')}
       style={{ width: size, height: size, fontSize: size * 0.45 }}
       aria-hidden
     >
