@@ -7,7 +7,9 @@ import { DropZone } from './DropZone'
 import { useUploads } from '../store/uploads'
 import { useGoalImages } from '../store/imageActions'
 import { StatusPicker, CategorySelect, StickerPicker } from './ObjectiveFields'
-import type { Board, Status } from '../lib/types'
+import { useHas008 } from '../store/goals'
+import { ProgressTypePicker } from './goals/GoalProgress'
+import { PRIORITY_LABEL, type Board, type Priority, type ProgressType, type Status } from '../lib/types'
 
 export function NewObjective({ board, open, onClose, onCreated }: { board: Board; open: boolean; onClose: () => void; onCreated?: (id: string) => void }) {
   const { createObjective } = useObjectiveActions()
@@ -21,6 +23,13 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
   const [sticker, setSticker] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
+  const has008 = useHas008()
+  const [more, setMore] = useState(false)
+  const [ptype, setPtype] = useState<ProgressType>('simple')
+  const [target, setTarget] = useState('')
+  const [unit, setUnit] = useState('')
+  const [priority, setPriority] = useState<Priority | ''>('')
+  const [targetDate, setTargetDate] = useState('')
   // previews for the chosen photos — created once per file and released afterwards
   const previews = useMemo(() => files.map((f) => (/image\/(jpeg|png|webp|gif|avif)/.test(f.type) ? URL.createObjectURL(f) : null)), [files])
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews])
@@ -31,6 +40,12 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
     setStatus('dreaming')
     setSticker(null)
     setFiles([])
+    setPtype('simple')
+    setTarget('')
+    setUnit('')
+    setPriority('')
+    setTargetDate('')
+    setMore(false)
   }
 
   const submit = async (again: boolean) => {
@@ -43,6 +58,16 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
         category_id: category,
         status,
         sticker,
+        priority: priority || null,
+        target_date: targetDate || null,
+        ...(has008 && ptype !== 'simple'
+          ? {
+              progress_type: ptype,
+              ...(ptype === 'numeric'
+                ? { target_value: Number.isFinite(Number(target.replace(',', '.'))) && target.trim() ? Number(target.replace(',', '.')) : null, current_value: 0, unit: unit.trim() || null }
+                : {}),
+            }
+          : {}),
         ...(status === 'completed' ? { completed_at: new Date().toISOString() } : {}),
       })
       // photos upload in the background (with progress), the sheet can close straight away
@@ -50,7 +75,8 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
       reset()
       if (!again) {
         onClose()
-        if (row) onCreated?.(row.id)
+        // measurable goals open straight away so the steps or first progress can be added
+        if (row && has008 && ptype !== 'simple') onCreated?.(row.id)
       } else toast.show('Goal added — add another')
     } finally {
       setBusy(false)
@@ -95,6 +121,51 @@ export function NewObjective({ board, open, onClose, onCreated }: { board: Board
         <div>
           <span className="label">Status</span>
           <StatusPicker value={status} onChange={setStatus} />
+        </div>
+        <div>
+          <button type="button" className="label flex items-center gap-1" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+            More details <span className="font-normal normal-case tracking-normal text-accent">{more ? 'hide' : 'progress, priority, date — optional'}</span>
+          </button>
+          {more && (
+            <div className="space-y-4 rounded-md border border-line p-3">
+              {has008 && (
+                <div>
+                  <span className="label">How will you measure it?</span>
+                  <ProgressTypePicker value={ptype} onChange={setPtype} />
+                  {ptype === 'numeric' && (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="label">Target</span>
+                        <input className="field" inputMode="decimal" placeholder="20" value={target} onChange={(e) => setTarget(e.target.value)} />
+                      </label>
+                      <label className="block">
+                        <span className="label">Unit</span>
+                        <input className="field" placeholder="books, €, km…" maxLength={20} value={unit} onChange={(e) => setUnit(e.target.value)} />
+                      </label>
+                    </div>
+                  )}
+                  {ptype === 'milestones' && <p className="mt-2 text-xs text-ink-soft">You’ll add the steps once the goal is on the board.</p>}
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="label">Priority</span>
+                  <select className="field" value={priority} onChange={(e) => setPriority(e.target.value as Priority | '')}>
+                    <option value="">None</option>
+                    {(Object.keys(PRIORITY_LABEL) as Priority[]).map((p) => (
+                      <option key={p} value={p}>
+                        {PRIORITY_LABEL[p]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="label">Target date</span>
+                  <input type="date" className="field" min="2026-01-01" max="2028-12-31" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
+                </label>
+              </div>
+            </div>
+          )}
         </div>
         <div>
           <span className="label">Inspiration images</span>

@@ -173,7 +173,7 @@ function CollectionView({ col }: { col: MusicCollection }) {
               {changedSinceSync && <b className="text-accent"> · changes since then aren’t on Spotify yet</b>}.
             </p>
           ) : (
-            <p className="text-ink-soft">Saved in Vision Board only — not on Spotify.</p>
+            <p className="text-ink-soft">Saved in OURS only — not on Spotify.</p>
           )}
           {col.spotify_playlist_url && syncedByMe && (
             <a className="mt-1 inline-flex items-center gap-1 text-accent hover:underline" href={col.spotify_playlist_url} target="_blank" rel="noopener noreferrer">

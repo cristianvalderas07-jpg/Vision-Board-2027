@@ -39,7 +39,7 @@ export function applyAppearance(a: Appearance, animate = false) {
   }
   root.classList.toggle('dark', a === 'dark')
   root.style.background = ''
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a === 'dark' ? '#171513' : '#F6F0E4')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', a === 'dark' ? '#202124' : '#F5F3ED')
 }
 
 export function PrefsProvider({ children }: { children: ReactNode }) {

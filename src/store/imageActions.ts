@@ -44,7 +44,7 @@ export function useGoalImages() {
         label: `${o.title} (replaced)`,
         commit: async (up) => {
           await update('objective_images', im.id, { path: up.path, width: up.width, height: up.height })
-          setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+          if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
         },
       })
       return r
@@ -68,7 +68,7 @@ export function useBoardCover() {
         commit: async (up) => {
           await update('boards', board.id, { cover_path: up.path })
           log('cover', 'board', 'changed a board cover photo', board.id, board.theme)
-          if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+          if (old) if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
         },
       })
     },
@@ -89,7 +89,7 @@ export function useHomePhoto() {
         commit: async (up) => {
           await saveSetting('home_photo', up.path)
           log('photo', 'home', 'changed our photo on the cover')
-          if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+          if (old) if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
         },
       })
     },
@@ -130,7 +130,7 @@ export function useReplaceMemoryPhoto() {
         label: 'Memory photo replaced',
         commit: async (up) => {
           await update('memories', m.id, { path: up.path, width: up.width, height: up.height })
-          setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
+          if (old) setTimeout(() => backend.removeImages([old]).catch(() => {}), 2000)
         },
       })
     },

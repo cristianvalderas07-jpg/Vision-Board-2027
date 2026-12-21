@@ -89,7 +89,7 @@ export async function validateBackup(blob: Blob, onProgress?: (frac: number, cur
   // 2. manifest ---------------------------------------------------------------
   const me = byName.get('manifest.json')
   if (!me) {
-    fail('zip', 'manifest.json is missing — this is not a complete Vision Board backup.')
+    fail('zip', 'manifest.json is missing — this is not a complete OURS / Vision Board backup.')
     return finish('No manifest.')
   }
   let m: any
@@ -99,7 +99,7 @@ export async function validateBackup(blob: Blob, onProgress?: (frac: number, cur
     fail('json', `manifest.json cannot be read: ${e.message}`)
     return finish('The manifest is damaged.')
   }
-  if (m?.format !== 'vision-board-backup' && m?.format !== FORMAT) fail('json', 'manifest.json is not a Vision Board backup manifest.')
+  if (m?.format !== 'vision-board-backup' && m?.format !== FORMAT) fail('json', 'manifest.json is not an OURS / Vision Board backup manifest.')
   if (!(m?.format_version <= FORMAT_VERSION)) fail('json', `This backup uses format version ${m?.format_version}; this app understands up to ${FORMAT_VERSION}.`)
   r.claimedStatus = m?.status ?? null
   r.createdAt = m?.created_at ?? null

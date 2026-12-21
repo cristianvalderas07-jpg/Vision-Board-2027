@@ -5,19 +5,44 @@ import { useData } from '../store/data'
 import { useToast } from '../store/toast'
 import { StoredImage, AutoText, Sheet } from '../components/ui'
 import { Football, Dragonfly, Sunflower, TwoHearts, Ticket, Sprig } from '../components/Illustrations'
-import { computeWrapped, sampleWrapped, type WrappedData, type WrappedItem, type WrappedSong } from '../lib/wrapped'
+import { computeWrapped, sampleWrapped, WRAPPED_FINAL_KEY, yearIsOver, type WrappedData, type WrappedItem, type WrappedSong, type WrappedSnapshot } from '../lib/wrapped'
+import { useConfirm } from '../components/ui'
+import { fmtNum } from '../lib/goals'
 import { Artwork } from '../components/music/Music'
 import { fmtDate, monthName, MONTHS_2027, cx } from '../lib/utils'
 
 export default function Wrapped() {
-  const { db, setting, saveSetting, user, ownerOf, missing } = useData()
+  const { db, setting, saveSetting, user, ownerOf, missing, nameOf } = useData()
   const toast = useToast()
+  const confirm = useConfirm()
   const real = useMemo(() => computeWrapped(db, setting), [db, setting])
   const isEmpty = real.totalDone === 0 && real.memories === 0
-  const [sample, setSample] = useState(isEmpty)
+  // The final Wrapped is a frozen copy made when the year is over (or when we ask for it).
+  // Until then the real view is a clearly labelled live preview of the year so far.
+  const final = setting<WrappedSnapshot | null>(WRAPPED_FINAL_KEY, null)
+  const [mode, setMode] = useState<'final' | 'live' | 'sample'>(() => (final ? 'final' : 'live'))
+  useEffect(() => {
+    if (final && mode === 'live' && !sessionStorage.getItem('wrapped-live')) setMode('final')
+  }, [final]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sample = mode === 'sample'
   const [choosing, setChoosing] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const data = sample ? sampleWrapped() : real
+  // letters stay live even in the final copy, so you can keep writing them
+  const data = sample ? sampleWrapped() : mode === 'final' && final ? { ...sampleSafe(final.data), messages: real.messages } : real
+  const over = yearIsOver()
+  const canSave = !missing.has('app_settings')
+  const createFinal = async () => {
+    const ok = await confirm({
+      title: final ? 'Update the final Wrapped?' : 'Create the final Wrapped?',
+      body: over ? 'This freezes everything as it is now, so the story of 2027 stays exactly like this.' : '2027 isn’t over yet. This freezes the numbers as they are today — you can update it again later.',
+      confirm: final ? 'Update' : 'Create',
+    })
+    if (!ok) return
+    await saveSetting(WRAPPED_FINAL_KEY, { generated_at: new Date().toISOString(), generated_by: user?.id ?? null, data: { ...real, messages: { blue: '', green: '' } } } satisfies WrappedSnapshot)
+    sessionStorage.removeItem('wrapped-live')
+    setMode('final')
+    toast.show('Final Wrapped saved')
+  }
   const root = useRef<HTMLDivElement>(null)
 
   // gentle reveal as each slide scrolls into view
@@ -60,14 +85,24 @@ export default function Wrapped() {
         <Link to="/" className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10" aria-label="Back home">
           <ArrowLeft size={18} />
         </Link>
-        <div className="flex rounded-full border border-white/15 p-0.5 text-xs">
-          <button className={cx('min-h-[36px] rounded-full px-3', !sample && 'bg-cream text-[#1d1a16]')} onClick={() => setSample(false)}>
-            Our real year
+        <div className="flex rounded-full border border-white/15 p-0.5 text-xs" role="group" aria-label="Which Wrapped">
+          {final && (
+            <button aria-pressed={mode === 'final'} className={cx('min-h-[36px] rounded-full px-3', mode === 'final' && 'bg-cream text-[#1d1a16]')} onClick={() => (sessionStorage.removeItem('wrapped-live'), setMode('final'))}>
+              Final
+            </button>
+          )}
+          <button aria-pressed={mode === 'live'} className={cx('min-h-[36px] rounded-full px-3', mode === 'live' && 'bg-cream text-[#1d1a16]')} onClick={() => (sessionStorage.setItem('wrapped-live', '1'), setMode('live'))}>
+            {over ? 'Live data' : 'Year so far'}
           </button>
-          <button className={cx('min-h-[36px] rounded-full px-3', sample && 'bg-sunflower text-[#1d1a16]')} onClick={() => setSample(true)}>
-            Sample preview
+          <button aria-pressed={sample} className={cx('min-h-[36px] rounded-full px-3', sample && 'bg-sunflower text-[#1d1a16]')} onClick={() => setMode('sample')}>
+            Sample
           </button>
         </div>
+        {mode === 'live' && canSave && (
+          <button className={cx('flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs', over && !final ? 'bg-sunflower font-semibold text-[#1d1a16]' : 'border border-white/20 hover:bg-white/10')} onClick={createFinal}>
+            <Check size={15} /> {final ? 'Update final' : 'Create final Wrapped'}
+          </button>
+        )}
         <div className="ml-auto flex gap-1">
           {!sample && !missing.has('app_settings') && (
             <button className="flex min-h-[40px] items-center gap-1.5 rounded-full px-3 text-xs hover:bg-white/10" onClick={() => setChoosing(true)}>
@@ -87,11 +122,21 @@ export default function Wrapped() {
           SAMPLE PREVIEW — made-up numbers and illustrations to show the design. Switch to “Our real year” for your actual data.
         </div>
       )}
-      {!sample && isEmpty && (
-        <div className="no-print bg-white/5 px-4 py-2 text-center text-xs text-cream/70">2027 is only just beginning — this fills itself in as you complete goals and add memories. Nothing here is invented.</div>
+      {mode === 'live' && (
+        <div className="no-print bg-[#2b3a52] px-4 py-2 text-center text-xs text-cream">
+          <b className="font-semibold tracking-wide">{over ? 'LIVE DATA' : 'LIVE PREVIEW · YEAR SO FAR'}</b> — counted from what’s in OURS up to {fmtDate(new Date().toISOString().slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })}.{' '}
+          {over ? (final ? 'Your final Wrapped is saved; this view keeps updating.' : '2027 is over — create the final Wrapped to keep it as it is.') : 'It keeps changing until the year ends; the final Wrapped is made when 2027 is over, or whenever you choose.'}
+          {isEmpty && ' Nothing here is invented — it fills in as you go.'}
+        </div>
+      )}
+      {mode === 'final' && final && (
+        <div className="no-print bg-white/5 px-4 py-2 text-center text-xs text-cream/75">
+          FINAL WRAPPED · saved {fmtDate(final.generated_at.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })} by {nameOf(final.generated_by)}
+          {final.generated_at < '2028-01-01' && ' (before the year ended)'}
+        </div>
       )}
 
-      <Slides d={data} editable={!sample && !missing.has('app_settings')} myTheme={myTheme} saveMessage={(t, v) => saveSetting(`wrapped.message.${t}`, v)} />
+      <Slides d={data} live={mode === 'live' && !over} editable={!sample && canSave} myTheme={myTheme} saveMessage={(t, v) => saveSetting(`wrapped.message.${t}`, v)} />
 
       <PhotoPicker open={choosing} onClose={() => setChoosing(false)} />
     </div>
@@ -118,7 +163,13 @@ const Big = ({ children, className = '' }: { children: ReactNode; className?: st
   </div>
 )
 
-function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editable: boolean; myTheme: 'blue' | 'green'; saveMessage: (t: 'blue' | 'green', v: string) => void }) {
+/** Snapshots saved by an older version may lack newer fields. */
+function sampleSafe(d: Partial<WrappedData>): WrappedData {
+  const defaults = { goalsCreated: 0, stepsDone: 0, progress: [], dreamsLived: [], monthNotes: [] }
+  return { ...defaults, ...d, sample: false } as WrappedData
+}
+
+function Slides({ d, live, editable, myTheme, saveMessage }: { d: WrappedData; live: boolean; editable: boolean; myTheme: 'blue' | 'green'; saveMessage: (t: 'blue' | 'green', v: string) => void }) {
   const cover = d.favourites.slice(0, 3)
   const maxMonth = Math.max(1, ...d.months)
   return (
@@ -132,7 +183,7 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
               OUR <span className="italic text-sunflower">2027</span>
             </h1>
             <p data-reveal className="reveal hand mt-4 text-3xl text-cream/80 md:text-4xl">
-              The year we built together
+              {live ? 'The year so far' : 'The year we built together'}
             </p>
           </div>
           <div className="relative h-[340px] md:h-[460px]">
@@ -193,6 +244,73 @@ function Slides({ d, editable, myTheme, saveMessage }: { d: WrappedData; editabl
           <ItemGrid items={d.sharedDone} dark={false} empty="The things we do together will gather here." />
         </div>
       </Slide>
+
+      {/* goals in motion: measurable progress (only when there is some) */}
+      {(d.progress.length > 0 || d.stepsDone > 0) && (
+        <Slide bg="#1F2A3A">
+          <div className="mx-auto w-full max-w-5xl">
+            <Kicker>Goals in motion</Kicker>
+            <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
+              Step by step
+            </h2>
+            <p data-reveal className="reveal mt-3 text-lg text-cream/75">
+              {d.goalsCreated} goal{d.goalsCreated === 1 ? '' : 's'} set{d.stepsDone ? ` · ${d.stepsDone} step${d.stepsDone === 1 ? '' : 's'} ticked off` : ''}
+            </p>
+            <ul className="mt-10 space-y-6">
+              {d.progress.map((p, i) => (
+                <li key={p.title + i} data-reveal className="reveal" style={{ transitionDelay: `${i * 80}ms` }}>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="h-display text-2xl md:text-3xl">{p.title}</span>
+                    <span className="shrink-0 text-lg tabular-nums text-sunflower">
+                      +{fmtNum(p.delta)}
+                      {p.unit ? ` ${p.unit}` : ''}
+                    </span>
+                  </div>
+                  {p.pct !== null && (
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
+                      <div className="h-full rounded-full bg-sunflower" style={{ width: `${p.pct}%` }} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Slide>
+      )}
+
+      {/* dreams lived */}
+      {d.dreamsLived.length > 0 && (
+        <Slide paper="home">
+          <div className="mx-auto w-full max-w-6xl">
+            <Kicker>From the Dream Jar</Kicker>
+            <Big className="text-forest">{d.dreamsLived.length}</Big>
+            <p data-reveal className="reveal h-display mt-2 text-3xl md:text-4xl">
+              dream{d.dreamsLived.length === 1 ? '' : 's'} we actually lived
+            </p>
+            <ItemGrid items={d.dreamsLived} dark={false} empty="" />
+          </div>
+        </Slide>
+      )}
+
+      {/* month by month, in our own words */}
+      {d.monthNotes.length > 0 && (
+        <Slide bg="#16130F">
+          <div className="mx-auto w-full max-w-4xl">
+            <Kicker>Month by month</Kicker>
+            <h2 data-reveal className="reveal h-display mt-3 text-5xl md:text-6xl">
+              In our own words
+            </h2>
+            <ol className="mt-10 space-y-5">
+              {d.monthNotes.map((n, i) => (
+                <li key={n.month} data-reveal className="reveal grid grid-cols-[72px_1fr] items-baseline gap-4 md:grid-cols-[110px_1fr]" style={{ transitionDelay: `${i * 60}ms` }}>
+                  <span className="text-xs uppercase tracking-[0.2em] text-cream/55">{monthName(n.month)}</span>
+                  <span className="hand text-[26px] leading-tight text-cream/90 md:text-3xl">{n.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </Slide>
+      )}
 
       {/* 6 — stats */}
       <Slide bg="#5E1428">
@@ -453,7 +571,7 @@ function MusicSlides({ d }: { d: WrappedData }) {
                 </ol>
               </>
             )}
-            <p className="mt-6 text-[11px] leading-relaxed text-ink-soft">Everything here was picked by us in Vision Board. It isn’t Spotify listening data.</p>
+            <p className="mt-6 text-[11px] leading-relaxed text-ink-soft">Everything here was picked by us in OURS. It isn’t Spotify listening data.</p>
           </div>
         </div>
       </Slide>

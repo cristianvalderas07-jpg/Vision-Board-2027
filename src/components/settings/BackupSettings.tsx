@@ -12,7 +12,7 @@ import { memorySink, diskSink, type ZipSink } from '../../lib/backup/zip'
 import { cx } from '../../lib/utils'
 
 const HISTORY_KEY = 'vb27-backup-history'
-const APP = { version: 'Vision Board 2027 · phase 0.1', commit: (import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA as string | undefined) || null }
+const APP = { version: 'OURS · phase 1', commit: (import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA as string | undefined) || null }
 // Without direct disk writing the whole ZIP lives in the tab's memory until it is downloaded.
 // Phones and tablets get far less memory per tab, so the limit is much lower there; above it the
 // backup is refused with an explanation instead of risking a crash halfway.
@@ -346,7 +346,7 @@ function PlanView({ plan, toDisk, setToDisk, onStart, onCancel }: { plan: Plan; 
         {!disk && plan.estimatedBytes > MEMORY_WARN && !tooBigForMemory && (
           <p className="text-xs text-[#8a6d1f]">About {fmtBytes(plan.estimatedBytes)} will be held in memory. That is fine on a computer; on a phone it may fail.</p>
         )}
-        {tooBigForMemory && <p className="text-sm text-burgundy">Too large to build safely in memory ({fmtBytes(plan.estimatedBytes)}). Open Vision Board in Chrome or Edge on a computer and choose “Save straight to a file”.</p>}
+        {tooBigForMemory && <p className="text-sm text-burgundy">Too large to build safely in memory ({fmtBytes(plan.estimatedBytes)}). Open OURS in Chrome or Edge on a computer and choose “Save straight to a file”.</p>}
       </fieldset>
 
       <div className="flex flex-wrap gap-2">

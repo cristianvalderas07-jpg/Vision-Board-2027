@@ -99,7 +99,7 @@ export default function BoardPage() {
       </section>
 
       <ObjectivePanel id={openId} onClose={() => setParam('o', null)} />
-      <NewObjective board={b} open={adding} onClose={() => setAdding(false)} />
+      <NewObjective board={b} open={adding} onClose={() => setAdding(false)} onCreated={(id) => setParam('o', id)} />
       <BoardSettings board={b} open={settings} onClose={() => setSettings(false)} />
     </div>
   )

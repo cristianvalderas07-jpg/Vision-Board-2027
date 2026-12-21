@@ -43,10 +43,12 @@ const ORDER: Partial<Record<TableName, string>> = {
   songs_of_the_month: 'selected_at',
   albums_of_the_month: 'selected_at',
   music_diary_entries: 'entry_date',
+  goal_milestones: 'position',
+  goal_progress_entries: 'logged_at',
 }
 
-const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries'])
-/** Tables the database doesn't have yet (migration 004 not run) */
+const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries'])
+/** Tables the database doesn't have yet (a migration such as 004 or 008 not run) */
 export const missingTables = new Set<TableName>()
 
 // ---------------------------------------------------------------------------
@@ -281,6 +283,13 @@ class DemoBackend implements Backend {
     if (table === 'objectives') {
       db.objective_images = db.objective_images.filter((r) => r.objective_id !== id)
       db.bingo_card_items = db.bingo_card_items.filter((r) => r.objective_id !== id)
+      db.goal_milestones = db.goal_milestones.filter((r) => r.objective_id !== id)
+      db.goal_progress_entries = db.goal_progress_entries.filter((r) => r.objective_id !== id)
+      db.memories.forEach((m) => m.objective_id === id && (m.objective_id = null))
+    }
+    if (table === 'dream_jar_items') {
+      db.objectives.forEach((o) => o.dream_id === id && (o.dream_id = null))
+      db.memories.forEach((m) => m.dream_id === id && (m.dream_id = null))
     }
     if (table === 'bingo_cards') db.bingo_card_items = db.bingo_card_items.filter((r) => r.card_id !== id)
     if (table === 'shared_experiences') db.experience_logs = db.experience_logs.filter((r) => r.experience_id !== id)

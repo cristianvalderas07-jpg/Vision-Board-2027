@@ -43,9 +43,30 @@ export interface WrappedData {
   milestones: WrappedItem[]
   messages: { blue: string; green: string }
   music: WrappedMusic
+  // --- Phase 2 (migration 008); empty on databases without it ---
+  goalsCreated: number
+  stepsDone: number
+  /** numeric goals that moved most during the year */
+  progress: { title: string; delta: number; unit: string | null; pct: number | null }[]
+  dreamsLived: WrappedItem[]
+  /** one line per month from our shared Monthly Reset */
+  monthNotes: { month: string; text: string }[]
 }
 
-const END = '2028-01-01'
+/** A Wrapped frozen at a moment, stored in app_settings under WRAPPED_FINAL_KEY. */
+export interface WrappedSnapshot {
+  generated_at: string
+  generated_by: string | null
+  data: WrappedData
+}
+export const WRAPPED_FINAL_KEY = 'wrapped.final.2027'
+export const YEAR_END = '2028-01-01'
+/** true from 1 January 2028 */
+export const yearIsOver = (now = new Date()) => now >= new Date(2028, 0, 1)
+
+const END = YEAR_END
+const START = '2027-01-01'
+const in2027 = (iso: string | null | undefined) => !!iso && iso >= START && iso < END
 
 /** Everything here comes straight from stored data — nothing is estimated or invented. */
 export function computeWrapped(db: DB, setting: (k: string, f?: any) => any): WrappedData {
@@ -62,6 +83,8 @@ export function computeWrapped(db: DB, setting: (k: string, f?: any) => any): Wr
     ...db.bucket_list_items.filter((b) => b.done).map((b) => b.done_at),
     ...db.shared_experiences.filter((e) => e.done).map((e) => e.done_at),
     ...db.experience_logs.map((l) => l.month + '-15'),
+    ...(db.goal_milestones ?? []).filter((m) => m.done).map((m) => m.done_at),
+    ...db.dream_jar_items.filter((d) => d.status === 'completed').map((d) => d.completed_at),
   ].filter(Boolean) as string[]
   const months = MONTHS_2027.map((m) => stamps.filter((s) => s.startsWith(m)).length)
   const max = Math.max(...months)
@@ -69,7 +92,7 @@ export function computeWrapped(db: DB, setting: (k: string, f?: any) => any): Wr
 
   const photoParts = [
     { label: 'goal inspiration', n: db.objective_images.length },
-    { label: 'memory wall', n: db.memories.length },
+    { label: 'memory wall', n: db.memories.filter((m) => m.path).length },
     { label: 'home inspiration', n: db.home_inspiration.length },
     { label: 'timeline & milestones', n: db.timeline_events.reduce((s, e) => s + e.image_paths.length, 0) + db.relationship_milestones.reduce((s, e) => s + e.image_paths.length, 0) },
   ]
@@ -93,16 +116,47 @@ export function computeWrapped(db: DB, setting: (k: string, f?: any) => any): Wr
     experiences: db.shared_experiences.filter((e) => e.done).length + db.experience_logs.length,
     months,
     topMonth,
-    favourites: db.memories
-      .filter((m) => m.in_wrapped)
+    favourites: (db.memories.some((m) => m.in_wrapped && m.path) ? db.memories.filter((m) => m.in_wrapped && m.path) : db.memories.filter((m) => m.favorite && m.path))
       .sort((a, b) => a.memory_date.localeCompare(b.memory_date))
-      .map((m) => ({ path: m.path, caption: m.caption, date: m.memory_date })),
+      .map((m) => ({ path: m.path as string, caption: m.caption, date: m.memory_date })),
     milestones: [
       ...db.timeline_events.filter((e) => e.status === 'completed' && e.event_date < END).map((e) => ({ title: e.title, date: e.event_date, path: e.image_paths[0] })),
       ...db.relationship_milestones.filter((m) => m.milestone_date >= '2027-01-01' && m.milestone_date < END).map((m) => ({ title: m.title, date: m.milestone_date, path: m.image_paths[0] })),
     ].sort((a, b) => a.date.localeCompare(b.date)),
     messages: { blue: setting('wrapped.message.blue', ''), green: setting('wrapped.message.green', '') },
     music: computeMusic(db, profile),
+    ...computePhase2(db),
+  }
+}
+
+function computePhase2(db: DB): Pick<WrappedData, 'goalsCreated' | 'stepsDone' | 'progress' | 'dreamsLived' | 'monthNotes'> {
+  const entries = (db.goal_progress_entries ?? []).filter((e) => in2027(e.logged_at))
+  const byGoal = new Map<string, number>()
+  for (const e of entries) byGoal.set(e.objective_id, (byGoal.get(e.objective_id) ?? 0) + Number(e.delta))
+  const progress = [...byGoal]
+    .map(([id, delta]) => {
+      const o = db.objectives.find((x) => x.id === id)
+      if (!o || delta <= 0) return null
+      const t = o.target_value ?? null
+      return { title: o.title, delta, unit: o.unit ?? null, pct: t && t > 0 ? Math.min(100, Math.floor(((o.current_value ?? 0) / t) * 100)) : null }
+    })
+    .filter(Boolean)
+    .sort((a, b) => (b!.pct ?? 0) - (a!.pct ?? 0))
+    .slice(0, 6) as WrappedData['progress']
+  const shared = db.monthly_reflections.filter((r) => r.scope === 'shared' && r.month >= '2027-01' && r.month <= '2027-12')
+  const firstLine = (t: string | null | undefined) => (t ?? '').split('\n').map((x) => x.trim()).find(Boolean) ?? ''
+  return {
+    goalsCreated: db.objectives.filter((o) => in2027(o.created_at)).length,
+    stepsDone: (db.goal_milestones ?? []).filter((m) => m.done && in2027(m.done_at)).length,
+    progress,
+    dreamsLived: db.dream_jar_items
+      .filter((d) => d.status === 'completed' && in2027(d.completed_at))
+      .sort((a, b) => (a.completed_at ?? '').localeCompare(b.completed_at ?? ''))
+      .map((d) => ({ title: d.title, path: d.image_path ?? undefined, date: d.completed_at ?? undefined })),
+    monthNotes: MONTHS_2027.map((m) => {
+      const r = shared.find((x) => x.month === m)
+      return { month: m, text: firstLine(r?.proud) || firstLine(r?.accomplished) || firstLine(r?.favourite_memory) }
+    }).filter((x) => x.text),
   }
 }
 
@@ -185,6 +239,25 @@ export function sampleWrapped(): WrappedData {
     bingoCards: 4,
     experiences: 21,
     months: [3, 2, 5, 2, 3, 4, 1, 2, 3, 4, 2, 6],
+    goalsCreated: 31,
+    stepsDone: 18,
+    progress: [
+      { title: 'Read 12 books', delta: 12, unit: 'books', pct: 100 },
+      { title: 'Save $15,000', delta: 15000, unit: '$', pct: 100 },
+      { title: 'Gym 150 times', delta: 128, unit: 'sessions', pct: 85 },
+    ],
+    dreamsLived: [
+      { title: 'Midnight swim', date: '2027-01-14' },
+      { title: 'Cooking class in Hobart', path: 'demo:mountain', date: '2027-05-19' },
+      { title: 'Hot-air balloon at sunrise', path: 'demo:sunset', date: '2027-10-02' },
+    ],
+    monthNotes: [
+      { month: '2027-01', text: 'Sunflowers planted, and we actually kept them alive.' },
+      { month: '2027-03', text: 'Keys day. Our first home.' },
+      { month: '2027-05', text: 'Tasmania — the best weekend of the year.' },
+      { month: '2027-09', text: 'Half marathon done, legs gone.' },
+      { month: '2027-12', text: 'A quiet, happy end to a big year.' },
+    ],
     topMonth: { month: '2027-12', count: 6 },
     favourites: [
       { path: 'demo:home', caption: 'Keys day', date: '2027-03-01' },

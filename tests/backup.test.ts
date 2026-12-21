@@ -165,8 +165,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 31 tables; all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(31)
+  it('the migrations define 33 tables (008 added goal_milestones and goal_progress_entries); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(33)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -219,7 +219,7 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(29)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(31)
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
@@ -586,7 +586,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(29)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(31)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)

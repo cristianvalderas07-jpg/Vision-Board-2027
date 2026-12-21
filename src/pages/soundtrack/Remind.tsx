@@ -69,7 +69,7 @@ export function MemoryForm({ mm, onDone, presetMemoryId }: { mm: MusicMemory | n
   const [f, setF] = useState({ title: mm?.title ?? preset?.caption ?? '', story: mm?.story ?? '', memory_date: mm?.memory_date ?? preset?.memory_date ?? '', memory_id: mm?.memory_id ?? presetMemoryId ?? null })
   const [picking, setPicking] = useState(!mm)
   const [pickMem, setPickMem] = useState(false)
-  const memories = [...db.memories].sort((a, b) => b.memory_date.localeCompare(a.memory_date))
+  const memories = db.memories.filter((m) => m.path).sort((a, b) => b.memory_date.localeCompare(a.memory_date))
   const linked = db.memories.find((m) => m.id === f.memory_id)
   const save = async () => {
     if (!track || !f.title.trim()) return

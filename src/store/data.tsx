@@ -108,6 +108,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (event === 'DELETE' && table === 'objectives') {
           out.objective_images = prev.objective_images.filter((im) => im.objective_id !== old?.id)
           out.bingo_card_items = prev.bingo_card_items.filter((im) => im.objective_id !== old?.id)
+          out.goal_milestones = prev.goal_milestones.filter((m) => m.objective_id !== old?.id)
+          out.goal_progress_entries = prev.goal_progress_entries.filter((e) => e.objective_id !== old?.id)
         }
         if (event === 'DELETE' && table === 'bingo_cards') out.bingo_card_items = prev.bingo_card_items.filter((im) => im.card_id !== old?.id)
         return out

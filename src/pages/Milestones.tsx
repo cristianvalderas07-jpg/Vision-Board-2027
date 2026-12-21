@@ -40,7 +40,7 @@ export default function Milestones() {
             {list.map((m, idx) => {
               const photos: LightboxImage[] = [
                 ...m.image_paths.map((p) => ({ path: p, title: m.title })),
-                ...m.memory_ids.map(memPath).filter(Boolean).map((mm) => ({ path: mm!.path, caption: mm!.caption, title: m.title })),
+                ...m.memory_ids.map(memPath).filter((mm) => mm?.path).map((mm) => ({ path: mm!.path as string, caption: mm!.caption, title: m.title })),
               ]
               return (
                 <li key={m.id} className="relative grid gap-4 md:grid-cols-[150px_1fr] md:gap-8">
@@ -97,7 +97,7 @@ function MilestoneForm({ m, onDone }: { m: RelationshipMilestone | null; onDone:
     }
     onDone()
   }
-  const memories = [...db.memories].sort((a, b) => b.memory_date.localeCompare(a.memory_date))
+  const memories = db.memories.filter((mm) => mm.path).sort((a, b) => b.memory_date.localeCompare(a.memory_date))
   return (
     <form className="space-y-4 pt-1" onSubmit={(e) => { e.preventDefault(); save() }}>
       <div className="grid grid-cols-[1fr_auto] gap-3">

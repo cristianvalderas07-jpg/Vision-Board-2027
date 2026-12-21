@@ -10,6 +10,9 @@ import { useObjectiveActions } from '../store/objectives'
 import { useToast } from '../store/toast'
 import { Sheet, StoredImage, UploadButton, AutoText, useConfirm, Avatar } from './ui'
 import { StatusPicker, CategorySelect, StickerPicker } from './ObjectiveFields'
+import { GoalProgressEditor } from './goals/GoalProgress'
+import { Link } from 'react-router-dom'
+import { Sparkles } from 'lucide-react'
 import { Stamp, Sticker } from './Illustrations'
 import { PRIORITY_LABEL, type Objective, type ObjectiveImage, type Priority } from '../lib/types'
 import { fmtDate, timeAgo, cx, between } from '../lib/utils'
@@ -104,6 +107,9 @@ function PanelBody({ o }: { o: Objective }) {
         <StatusPicker value={o.status} onChange={(s) => setStatus(o, s)} />
       </div>
 
+      <GoalProgressEditor o={o} />
+      <FromDream o={o} />
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <span className="label">Category</span>
@@ -155,6 +161,20 @@ function PanelBody({ o }: { o: Objective }) {
 
       <Meta o={o} />
     </div>
+  )
+}
+
+function FromDream({ o }: { o: Objective }) {
+  const { db } = useData()
+  const d = o.dream_id ? db.dream_jar_items.find((x) => x.id === o.dream_id) : null
+  if (!d) return null
+  return (
+    <Link to={`/dream-jar?dream=${d.id}`} className="flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2.5 text-sm text-ink-soft hover:bg-soft/50">
+      <Sparkles size={16} className="shrink-0 text-accent" aria-hidden />
+      <span className="min-w-0">
+        Grew from a dream in the jar: <b className="font-medium text-ink">{d.title}</b>
+      </span>
+    </Link>
   )
 }
 

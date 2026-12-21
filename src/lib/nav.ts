@@ -1,0 +1,92 @@
+import type { LucideIcon } from 'lucide-react'
+import {
+  CalendarRange, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
+} from 'lucide-react'
+import type { Theme } from './types'
+
+/**
+ * OURS navigation map — the single source of truth for the top bar, the area sub-nav and the
+ * mobile Explore sheet. Every existing route appears exactly once.
+ *
+ * Future areas (Our Kitchen, Our Fitness, Our Finances) are listed in FUTURE_AREAS but are NOT shown
+ * anywhere until they have real pages: to launch one, give it items and move it into AREAS.
+ */
+export interface NavItem {
+  to: string
+  label: string
+  /** one short line shown in menus */
+  desc: string
+  icon?: LucideIcon
+  /** board items take their label/illustration from the board itself */
+  board?: Theme
+}
+
+export interface NavArea {
+  id: 'vision' | 'life' | 'kitchen' | 'fitness' | 'finances' | 'future'
+  label: string
+  /** shown under the area name in menus */
+  blurb: string
+  items: NavItem[]
+}
+
+export const AREAS: NavArea[] = [
+  {
+    id: 'vision',
+    label: 'Our Vision',
+    blurb: 'Goals, boards and how the year is going',
+    items: [
+      { to: '/vision/blue', label: 'Cristian', desc: 'Cristian’s board', board: 'blue' },
+      { to: '/vision/green', label: 'Paige', desc: 'Paige’s board', board: 'green' },
+      { to: '/vision/shared', label: 'Ours', desc: 'The board we share', board: 'shared' },
+      { to: '/monthly-reset', label: 'Monthly Reset', desc: 'Look back, plan the next month', icon: NotebookPen },
+      { to: '/memories', label: 'Memory Wall', desc: 'Photos and little moments', icon: Images },
+      { to: '/dream-jar', label: 'Dream Jar', desc: 'Wishes to pull out someday', icon: Sparkles },
+      { to: '/badges', label: 'Badges', desc: 'What we’ve unlocked', icon: Award },
+      { to: '/wrapped', label: 'Our 2027 · Wrapped', desc: 'The year in a story', icon: Gift },
+    ],
+  },
+  {
+    id: 'life',
+    label: 'Our Life',
+    blurb: 'What we live, listen to and celebrate',
+    items: [
+      { to: '/timeline', label: 'Timeline', desc: 'Plans and dates through the year', icon: CalendarRange },
+      { to: '/soundtrack', label: 'Our Soundtrack', desc: 'Songs of the month and playlists', icon: Disc3 },
+      { to: '/experiences', label: 'Shared Experiences', desc: 'Things we do again and again', icon: Repeat },
+      { to: '/milestones', label: 'Our Milestones', desc: 'Firsts and big moments', icon: BookHeart },
+    ],
+  },
+  {
+    id: 'future',
+    label: 'Our Future',
+    blurb: 'Where we’re heading together',
+    items: [
+      { to: '/our-home', label: 'Our First Home', desc: 'Savings, wishlist and plans', icon: DoorOpen },
+      { to: '/bucket-list', label: 'Bucket List', desc: 'Everything we want to do', icon: ListChecks },
+    ],
+  },
+]
+
+/** Planned areas — kept out of the UI until they exist (no empty pages). */
+export const FUTURE_AREAS: Pick<NavArea, 'id' | 'label'>[] = [
+  { id: 'kitchen', label: 'Our Kitchen' },
+  { id: 'fitness', label: 'Our Fitness' },
+  { id: 'finances', label: 'Our Finances' },
+]
+
+export const ACCOUNT: NavItem[] = [
+  { to: '/settings', label: 'Settings', desc: 'Names, appearance, backups', icon: Settings },
+  { to: '/activity', label: 'Activity', desc: 'Who changed what, and when', icon: Activity },
+]
+
+
+const matches = (path: string, to: string) => path === to || path.startsWith(to + '/')
+
+/** The area that owns the current route (null for Home and account pages). */
+export function areaFor(path: string): NavArea | null {
+  return AREAS.find((a) => a.items.some((i) => matches(path, i.to))) ?? null
+}
+
+export function isActive(path: string, to: string) {
+  return matches(path, to)
+}

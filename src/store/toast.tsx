@@ -5,10 +5,12 @@ interface Toast {
   id: number
   message: string
   undo?: () => void
+  /** a single extra button, e.g. “Mark dream as lived” */
+  action?: { label: string; run: () => void }
   tone?: 'default' | 'error' | 'badge'
 }
 interface ToastApi {
-  show: (message: string, opts?: { undo?: () => void; tone?: Toast['tone']; ms?: number }) => void
+  show: (message: string, opts?: { undo?: () => void; action?: Toast['action']; tone?: Toast['tone']; ms?: number }) => void
 }
 const Ctx = createContext<ToastApi>({ show: () => {} })
 export const useToast = () => useContext(Ctx)
@@ -19,8 +21,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = (id: number) => setToasts((t) => t.filter((x) => x.id !== id))
   const show = useCallback<ToastApi['show']>((message, opts = {}) => {
     const id = ++seq.current
-    setToasts((t) => [...t.slice(-2), { id, message, undo: opts.undo, tone: opts.tone }])
-    setTimeout(() => dismiss(id), opts.ms ?? (opts.undo ? 7000 : 3500))
+    setToasts((t) => [...t.slice(-2), { id, message, undo: opts.undo, action: opts.action, tone: opts.tone }])
+    setTimeout(() => dismiss(id), opts.ms ?? (opts.undo || opts.action ? 8000 : 3500))
   }, [])
   return (
     <Ctx.Provider value={{ show }}>
@@ -44,6 +46,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 }}
               >
                 <Undo2 size={15} /> Undo
+              </button>
+            )}
+            {t.action && (
+              <button
+                className="font-medium text-sunflower underline-offset-2 hover:underline"
+                onClick={() => {
+                  t.action!.run()
+                  dismiss(t.id)
+                }}
+              >
+                {t.action.label}
               </button>
             )}
             <button aria-label="Dismiss" className="opacity-60 hover:opacity-100" onClick={() => dismiss(t.id)}>

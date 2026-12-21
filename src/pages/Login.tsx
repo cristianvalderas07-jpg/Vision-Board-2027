@@ -1,3 +1,5 @@
+import { Monogram, Wordmark } from '../components/brand/Logo'
+import { BRAND } from '../components/brand/marks'
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { backend, isDemo } from '../lib/backend'
@@ -35,12 +37,11 @@ export default function Login() {
 
       <div className="relative w-full max-w-sm animate-rise">
         <div className="mb-8 text-center">
-          <div className="eyebrow mb-3">A private journal for two</div>
-          <h1 className="h-display text-5xl leading-[.95]">
-            Vision Board
-            <span className="mt-1 block font-serif text-[72px] italic text-stamp">2027</span>
+          <h1 className="flex flex-col items-center gap-4 text-ink">
+            <Monogram size={64} />
+            <Wordmark size={26} title="OURS" />
           </h1>
-          <p className="hand mt-3 text-2xl text-ink-soft">Dream it. Plan it. Live it.</p>
+          <p className="mt-4 text-[15px] text-ink-soft">{BRAND.tagline}</p>
         </div>
 
         {isDemo ? (

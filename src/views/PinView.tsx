@@ -1,3 +1,4 @@
+import { GoalMeter } from '../components/goals/GoalProgress'
 import { useMemo, useState } from 'react'
 import { Search, SlidersHorizontal, LayoutGrid, List, X, Check, CalendarDays, Pin, StickyNote as NoteIcon, Move, Maximize2, Trash2, EyeOff, Eye } from 'lucide-react'
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
@@ -15,15 +16,17 @@ import { STATUSES, STATUS_LABEL, PRIORITY_LABEL, type Board, type Objective, typ
 import { between, cx, fmtDate } from '../lib/utils'
 
 export const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
-type Focus = 'all' | 'inspiration' | 'planned' | 'completed'
+type Focus = 'all' | 'inspiration' | 'active' | 'paused' | 'completed'
 const FOCUS: { v: Focus; l: string }[] = [
   { v: 'all', l: 'Everything' },
   { v: 'inspiration', l: 'Inspiration' },
-  { v: 'planned', l: 'Planned' },
+  { v: 'active', l: 'Active' },
+  { v: 'paused', l: 'Paused' },
   { v: 'completed', l: 'Completed' },
 ]
 const matchFocus = (o: Objective, f: Focus) =>
-  f === 'all' || (f === 'inspiration' ? o.status === 'dreaming' : f === 'planned' ? ['planned', 'in_progress', 'on_hold'].includes(o.status) : o.status === 'completed')
+  f === 'all' ||
+  (f === 'inspiration' ? o.status === 'dreaming' : f === 'active' ? ['planned', 'in_progress'].includes(o.status) : f === 'paused' ? o.status === 'on_hold' : o.status === 'completed')
 
 const NOTE_BG: Record<NoteColor, string> = { yellow: 'bg-[#FBEFB8]', blue: 'bg-[#D9E6F5]', green: 'bg-[#DDEBCF]', pink: 'bg-[#F6DCD6]' }
 
@@ -319,6 +322,7 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
             {images.length > 0 && <h3 className={cx('h-display text-[19px] leading-snug', done && 'text-ink-soft')}>{o.title}</h3>}
             {o.description && <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-ink-soft">{o.description}</p>}
             {o.notes && <p className="hand mt-2 line-clamp-2 text-[19px] leading-tight text-accent2">{o.notes}</p>}
+            <GoalMeter o={o} className="mt-3" />
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusPill status={o.status} />
               {o.target_date && (
@@ -326,6 +330,7 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
                   <CalendarDays size={12} /> {fmtDate(o.target_date, { day: 'numeric', month: 'short' })}
                 </span>
               )}
+              {o.priority && <PriorityMark p={o.priority} />}
               {creator && (
                 <span className="ml-auto">
                   <Avatar name={creator.display_name} theme={creator.theme} size={20} />
@@ -336,6 +341,20 @@ function PinCard({ o, images, category, onOpen, onImage, index }: { o: Objective
         )}
       </div>
     </article>
+  )
+}
+
+function PriorityMark({ p }: { p: Priority }) {
+  const bars = p === 'high' ? 3 : p === 'medium' ? 2 : 1
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-ink-soft" title={`${PRIORITY_LABEL[p]} priority`}>
+      <span className="flex items-end gap-[2px]" aria-hidden>
+        {[1, 2, 3].map((i) => (
+          <span key={i} className={cx('w-[3px] rounded-sm', i <= bars ? (p === 'high' ? 'bg-stamp' : 'bg-accent') : 'bg-ink/15')} style={{ height: 4 + i * 3 }} />
+        ))}
+      </span>
+      <span className="sr-only sm:not-sr-only">{PRIORITY_LABEL[p]}</span>
+    </span>
   )
 }
 
@@ -391,6 +410,7 @@ function ListRow({ o, image, category, onOpen }: { o: Objective; image?: Objecti
           <span className="block truncate text-[11.5px] text-ink-soft">
             {[category, o.target_date && `by ${fmtDate(o.target_date, { day: 'numeric', month: 'short' })}`, o.priority && `${PRIORITY_LABEL[o.priority]} priority`].filter(Boolean).join(' · ')}
           </span>
+          <GoalMeter o={o} className="mt-1.5 max-w-[260px]" />
         </span>
         <StatusPill status={o.status} className="hidden shrink-0 sm:inline-flex" />
       </button>

@@ -466,7 +466,7 @@ export async function runBackup(source: BackupSource, sink: ZipSink, opts: RunOp
           }
           res.status = 'failed'
           res.count_verified = false
-          res.note = `Kept changing while being read (${what}). Try again when nobody is using Vision Board.`
+          res.note = `Kept changing while being read (${what}). Try again when nobody is using OURS.`
           issue({ level: 'error', stage: 'tables', target: name, message: res.note })
           break
         }
@@ -499,7 +499,7 @@ export async function runBackup(source: BackupSource, sink: ZipSink, opts: RunOp
       p.tablesDone++
     }
     emit('tables', 1, 'Exporting database tables', `${p.records} records`)
-    if (!tables.some((t) => t.status === 'exported')) throw new Fatal('No table could be read. Check that you are signed in to the real Vision Board (not the demo).')
+    if (!tables.some((t) => t.status === 'exported')) throw new Fatal('No table could be read. Check that you are signed in to the real OURS app (not the demo).')
 
     // 3. Storage -------------------------------------------------------------
     emit('files', 0, 'Exporting Storage files', 'Listing the vision bucket')

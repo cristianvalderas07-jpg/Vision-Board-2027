@@ -1,6 +1,6 @@
 // Minimal offline shell: network-first for pages, cache-first for hashed assets.
 // Data always comes live from Supabase — nothing private is cached here.
-const CACHE = 'vb27-shell-v1'
+const CACHE = 'ours-shell-v2'
 self.addEventListener('install', (e) => self.skipWaiting())
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())

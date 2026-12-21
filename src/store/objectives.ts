@@ -3,6 +3,7 @@ import { useData } from './data'
 import { useCelebrate } from './celebrate'
 import { useConfirm, fireConfetti } from '../components/ui'
 import { play } from '../lib/sound'
+import { useToast } from './toast'
 import { allCardStates, boardObjectives } from '../lib/bingo'
 import type { Objective, Status } from '../lib/types'
 
@@ -11,6 +12,7 @@ export function useObjectiveActions() {
   const { db, user, update, log, removeWithUndo, insert } = useData()
   const celebrate = useCelebrate()
   const confirm = useConfirm()
+  const toast = useToast()
 
   const scopeOf = useCallback((o: Objective) => db.boards.find((b) => b.id === o.board_id)?.theme ?? null, [db.boards])
 
@@ -24,6 +26,21 @@ export function useObjectiveActions() {
         : { status, completed_by: null, completed_at: null }
       update('objectives', o.id, patch)
       if (completing) log('completed', 'objective', `completed “${o.title}”`, o.id, scopeOf(o))
+      // a goal that grew from a dream: offer to mark the dream as lived (never automatic)
+      const dream = completing && o.dream_id ? db.dream_jar_items.find((d) => d.id === o.dream_id) : null
+      if (dream && (dream.status ?? 'saved') !== 'completed') {
+        setTimeout(
+          () =>
+            toast.show(`“${dream.title}” came from the Dream Jar.`, {
+              action: {
+                label: 'Mark dream as lived',
+                run: () => update('dream_jar_items', dream.id, { status: 'completed', completed_at: new Date().toISOString(), completed_by: user?.id ?? null }),
+              },
+              ms: 10000,
+            }),
+          1200,
+        )
+      }
       else if (o.status === 'completed') log('reopened', 'objective', `reopened “${o.title}”`, o.id, scopeOf(o))
       else log('status', 'objective', `moved “${o.title}” to ${status.replace('_', ' ')}`, o.id, scopeOf(o))
 
@@ -59,7 +76,7 @@ export function useObjectiveActions() {
         }
       }
     },
-    [db, user, update, log, celebrate, scopeOf],
+    [db, user, update, log, celebrate, scopeOf, toast],
   )
 
   const toggleComplete = useCallback((o: Objective) => setStatus(o, o.status === 'completed' ? 'in_progress' : 'completed'), [setStatus])
@@ -69,11 +86,24 @@ export function useObjectiveActions() {
       const ok = await confirm({ title: `Delete “${o.title}”?`, body: 'Its photos and notes will be removed too. You can undo for a few seconds.', confirm: 'Delete', danger: true })
       if (!ok) return false
       const imgs = db.objective_images.filter((im) => im.objective_id === o.id)
-      await removeWithUndo('objectives', o, { label: 'Goal', children: [{ table: 'objective_images', rows: imgs }], files: imgs.map((i) => i.path) })
+      // everything that disappears with the goal comes back with Undo
+      const steps = (db.goal_milestones ?? []).filter((m) => m.objective_id === o.id)
+      const history = (db.goal_progress_entries ?? []).filter((e) => e.objective_id === o.id)
+      const cardItems = db.bingo_card_items.filter((i) => i.objective_id === o.id)
+      await removeWithUndo('objectives', o, {
+        label: 'Goal',
+        children: [
+          { table: 'objective_images', rows: imgs },
+          { table: 'goal_milestones', rows: steps },
+          { table: 'goal_progress_entries', rows: history },
+          { table: 'bingo_card_items', rows: cardItems },
+        ],
+        files: imgs.map((i) => i.path),
+      })
       log('deleted', 'objective', `removed “${o.title}”`, null, scopeOf(o))
       return true
     },
-    [confirm, db.objective_images, removeWithUndo, log, scopeOf],
+    [confirm, db, removeWithUndo, log, scopeOf],
   )
 
   const createObjective = useCallback(

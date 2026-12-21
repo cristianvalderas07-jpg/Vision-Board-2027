@@ -42,7 +42,7 @@ export const RESTRICTED: Record<string, string> = {
 /** Tables that are never legitimately empty in a working installation. */
 export const MUST_HAVE_ROWS = ['profiles', 'boards']
 
-/** Foreign keys between app tables (from migrations 001–007), for the integrity report. */
+/** Foreign keys between app tables (from migrations 001–008), for the integrity report. */
 export const RELATIONS: { table: string; column: string; parent: string; array?: boolean; enforced: boolean }[] = [
   { table: 'categories', column: 'board_id', parent: 'boards', enforced: true },
   { table: 'objectives', column: 'board_id', parent: 'boards', enforced: true },
@@ -61,6 +61,13 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'music_memories', column: 'memory_id', parent: 'memories', enforced: true },
   { table: 'music_diary_entries', column: 'track_id', parent: 'music_tracks', enforced: true },
   { table: 'relationship_milestones', column: 'memory_ids', parent: 'memories', array: true, enforced: false },
+  // 008
+  { table: 'objectives', column: 'dream_id', parent: 'dream_jar_items', enforced: true },
+  { table: 'goal_milestones', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'goal_progress_entries', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'memories', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'memories', column: 'dream_id', parent: 'dream_jar_items', enforced: true },
+  { table: 'monthly_reflections', column: 'focus_goal_ids', parent: 'objectives', array: true, enforced: false },
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
@@ -89,8 +96,8 @@ export const isStoragePath = (v: unknown): v is string =>
 
 /** Suggested order for a future restore (parents before children). */
 export const RESTORE_ORDER = [
-  'profiles', 'boards', 'categories', 'objectives', 'objective_images', 'bingo_cards', 'bingo_card_items',
-  'sticky_notes', 'timeline_events', 'monthly_reflections', 'memories', 'bucket_list_items', 'dream_jar_items',
+  'profiles', 'boards', 'categories', 'dream_jar_items', 'objectives', 'objective_images', 'goal_milestones', 'goal_progress_entries', 'bingo_cards', 'bingo_card_items',
+  'sticky_notes', 'timeline_events', 'monthly_reflections', 'memories', 'bucket_list_items',
   'achievements', 'quotes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs',
   'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month',
   'albums_of_the_month', 'music_memories', 'music_diary_entries', 'activity_log',

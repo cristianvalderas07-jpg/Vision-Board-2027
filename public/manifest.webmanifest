@@ -1,15 +1,16 @@
 {
-  "name": "Vision Board 2027",
-  "short_name": "Vision 2027",
-  "description": "Our shared vision board for 2027.",
+  "name": "OURS",
+  "short_name": "OURS",
+  "description": "OURS — a little world of our own.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F6F0E4",
-  "theme_color": "#F6F0E4",
+  "background_color": "#F5F3ED",
+  "theme_color": "#14233D",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

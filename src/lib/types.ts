@@ -52,6 +52,37 @@ export interface Objective extends Base {
   updated_by: string | null
   completed_by: string | null
   completed_at: string | null
+  // --- migration 008 (absent on databases that haven't run it yet) ---
+  /** how progress is measured; missing = 'simple' */
+  progress_type?: ProgressType
+  target_value?: number | null
+  current_value?: number | null
+  unit?: string | null
+  /** the dream this goal grew from */
+  dream_id?: string | null
+}
+
+export type ProgressType = 'simple' | 'numeric' | 'milestones'
+
+export interface GoalMilestone extends Base {
+  objective_id: string
+  title: string
+  done: boolean
+  done_at: string | null
+  done_by: string | null
+  position: number
+  created_by: string | null
+}
+
+export interface GoalProgressEntry extends Base {
+  objective_id: string
+  /** change applied (+3, -1…) */
+  delta: number
+  /** the goal's current value right after this entry */
+  value_after: number
+  note: string | null
+  logged_at: string
+  created_by: string | null
 }
 
 export interface ObjectiveImage extends Base {
@@ -86,10 +117,20 @@ export interface MonthlyReflection extends Base {
   accomplished: string | null
   improve: string | null
   updated_by: string | null
+  // --- migration 008 ---
+  proud?: string | null
+  struggled?: string | null
+  learned?: string | null
+  favourite_memory?: string | null
+  habits?: string | null
+  important_dates?: string | null
+  focus_goal_ids?: string[]
+  closed_at?: string | null
 }
 
 export interface Memory extends Base {
-  path: string
+  /** null = a text-only memory (migration 008) */
+  path: string | null
   width: number | null
   height: number | null
   caption: string | null
@@ -98,6 +139,11 @@ export interface Memory extends Base {
   scope: Theme
   in_wrapped: boolean
   created_by: string | null
+  // --- migration 008 ---
+  title?: string | null
+  favorite?: boolean
+  objective_id?: string | null
+  dream_id?: string | null
 }
 
 export interface BucketItem extends Base {
@@ -117,7 +163,14 @@ export interface DreamItem extends Base {
   category: string | null
   picked_at: string | null
   created_by: string | null
+  // --- migration 008 ---
+  status?: DreamStatus
+  scope?: Theme
+  target_date?: string | null
+  completed_at?: string | null
+  completed_by?: string | null
 }
+export type DreamStatus = 'saved' | 'planned' | 'completed'
 
 export interface Achievement extends Base {
   key: string
@@ -329,6 +382,8 @@ export interface Tables {
   albums_of_the_month: AlbumOfMonth
   music_memories: MusicMemory
   music_diary_entries: MusicDiaryEntry
+  goal_milestones: GoalMilestone
+  goal_progress_entries: GoalProgressEntry
 }
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
@@ -337,6 +392,7 @@ export const TABLES: TableName[] = [
   'quotes', 'activity_log', 'bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration',
   'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones',
   'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries',
+  'goal_milestones', 'goal_progress_entries',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }
@@ -351,7 +407,7 @@ export const STATUS_LABEL: Record<Status, string> = {
   planned: 'Planned',
   in_progress: 'In Progress',
   completed: 'Completed',
-  on_hold: 'On Hold',
+  on_hold: 'Paused',
 }
 export const STATUSES: Status[] = ['dreaming', 'planned', 'in_progress', 'completed', 'on_hold']
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', medium: 'Medium', high: 'High' }
