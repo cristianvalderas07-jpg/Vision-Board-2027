@@ -1,4 +1,6 @@
-# Vision Board 2027
+# OURS
+
+*A little world of our own.* (The project started as **Vision Board 2027**. The repository, database and backups keep that name internally, so nothing had to move.)
 
 A private, shared vision board for Cristian and Paige: three boards (Cristian's in blue, Paige's in green, and a shared one), bingo and Pinterest views, a timeline, monthly resets, a memory wall, a bucket list, a dream jar, badges and an activity feed. Everything syncs live between both of you on any device.
 
@@ -47,6 +49,8 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
 
 Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027), then **`007_service_role_grants.sql`** (lets the Spotify Edge Function read the tables; fixes "This vision board is private." when connecting Spotify).
 
+**OURS Phase 2:** after making a fresh backup (Settings → Backup → download the ZIP and keep it somewhere safe), run **`008_vision_board.sql`** the same way. It only *adds* columns and two tables (see “Phase 2” below); every existing goal, memory, dream and reflection stays exactly as it is. Until it has run, the app works as before and simply hides the new goal, reset, memory and dream options.
+
 All of these can safely be run more than once. **Never re-run `001` or `002` on a live database** — they were for the first install only. Until a migration has been run, the app keeps working and shows a yellow banner on the sections that need it.
 
 ## 2. Run it locally against Supabase
@@ -68,6 +72,12 @@ npm run dev
 ## 4. Put it on both iPhones
 
 Open the site in **Safari** → **Share** → **Add to Home Screen**. It opens full-screen with its own icon.
+
+**Already added before the OURS rename?** iOS keeps the old icon and name until you re-add it:
+1. Press and hold the old "Vision 2027" icon → **Remove App** → **Remove from Home Screen** (this deletes only the shortcut; your data lives in Supabase and is untouched).
+2. Open the site in Safari and refresh it once (pull down on the page).
+3. **Share** → **Add to Home Screen**. The name field should now say **OURS** with the navy CP icon. Tap **Add**.
+4. If the old icon still appears, close Safari fully (swipe it away), open the site again and repeat step 3. On stubborn devices: Settings → Safari → Advanced → Website Data → find the site → Delete, then repeat. (This clears the browser cache only, not your data.)
 
 ---
 
@@ -105,6 +115,38 @@ src/components/        UI kit, illustrations, layout & navigation, objective pan
 src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
+
+## Phase 2 (OURS): a Vision Board that measures, reflects and remembers
+
+Migration **`008_vision_board.sql`** (additive, one transaction, safe to re-run). Nothing is dropped, renamed or deleted.
+
+| Where | Added | Used for |
+|---|---|---|
+| `objectives` | `progress_type` (`simple` default), `target_value`, `current_value`, `unit`, `dream_id` | Numeric goals (7 / 20 books → 35%) and the dream a goal grew from |
+| `goal_milestones` (new) | ordered steps with done / done_at / done_by | Milestone goals (visa → flights → move) |
+| `goal_progress_entries` (new) | every numeric update: delta, value after, who, when | Honest monthly and yearly progress |
+| `monthly_reflections` | `proud`, `struggled`, `learned`, `favourite_memory`, `habits`, `important_dates`, `focus_goal_ids`, `closed_at` | Looking back / Looking ahead, linked goals, done months |
+| `memories` | `path` may be empty; `title`, `favorite`, `objective_id`, `dream_id` | Text-only memories, favourites, links to achievements and dreams |
+| `dream_jar_items` | `status` (`saved` default), `scope` (`shared` default), `target_date`, `completed_at`, `completed_by` | In the jar / Planned / Lived, whose dream, dates |
+
+- **Goals** (`src/lib/goals.ts`, `src/store/goals.ts`, `src/components/goals/`): simple, numeric or steps; the progress type can be switched without losing steps or history. Board filters: Inspiration · Active · Paused · Completed. `PROGRESS_SOURCES` is where Our Fitness / Our Finances / Our Map can feed a numeric goal later.
+- **Monthly Reset**: one reset per month (per person or together) holding *Looking ahead* (the plan), *in numbers* (counted from dated records only — nothing estimated; habits are not tracked yet so they are not shown) and *Looking back* (the review). Past and “done” months open read-only; **Edit** unlocks them on purpose. Answers written before Phase 2 stay in their original fields (`achieve`, `excited`, `focus`, `accomplished`, `improve`).
+- **Memory Wall**: search, wall or timeline layout, month jump, favourites, “Browse photos” viewer, text-only memories, link to a goal.
+- **Dream Jar**: In the jar / Planned / Lived, category and owner filters, random pick from the jar, **turn into a goal** (the goal points at the dream; the dream is kept), **save as a memory** when lived. Completing a goal that came from a dream offers to mark the dream as lived — never automatically.
+- **Wrapped**: until the year is over the real view is labelled **LIVE PREVIEW · YEAR SO FAR**. “Create final Wrapped” freezes a copy in `app_settings` (`wrapped.final.2027`), which backups include; letters stay editable. The sample stays clearly marked as made-up.
+- **Dark mode**: common pages, Ours and Our First Home use neutral graphite (`#202124` / `#292A2D` / `#303134`, lines `#414247`, text `#F1F1F1` / `#B0B3B8`). Cristian's and Paige's boards keep their own night colours; light mode is unchanged.
+- **Backups**: the two new tables use the same member-only RLS as everything else, so the in-app backup exports them like any other table; their links are part of the integrity report.
+
+## Phase 1 (OURS): brand, navigation and design system
+
+- **Brand** lives in `src/components/brand/`: `marks.ts` holds the monogram and wordmark geometry as plain SVG paths plus the palette and tagline; `Logo.tsx` exports `<Logo/>` (monogram + OURS), `<Monogram/>` (compact, `tone="mono"` uses the text colour, `tone="duo"` is the ivory/soft-blue app-icon look) and `<Wordmark/>`. No font is needed to render the logo.
+- **Palette:** Midnight Navy `#14233D`, Soft Blue `#AFC6E5`, Warm Ivory `#F5F3ED`, Muted Sage `#A7B9A2`, Deep Slate `#29384D`, Soft Sand `#E8DCCB`. They drive the common `home` theme in `src/index.css` (light: ivory/navy; dark: neutral graphite since Phase 2). Cristian's, Paige's, the shared board, Soundtrack and Our First Home keep their own themes.
+- **Navigation** is defined once in `src/lib/nav.ts` and rendered by `src/components/Layout.tsx`:
+  - desktop/tablet: OURS logo · Home · **Our Vision ▾ · Our Life ▾ · Our Future ▾** · live dot · sound · light/dark · settings menu, plus a sub-bar with the sibling pages of the area you're in;
+  - mobile: bottom bar **Home · Cristian · Paige · Ours · Explore**; Explore is a grouped sheet (Our Vision, Our Life, Our Future, Account) with the appearance and sound switches.
+  - **Our Kitchen, Our Fitness, Our Finances** are listed in `FUTURE_AREAS` but hidden until they have real pages. To launch one, add its items and move it into `AREAS`.
+- **Icons:** `public/icons/` → `icon.svg` (favicon), `favicon-32.png`, `apple-touch-icon.png` (180×180, opaque navy), `icon-192.png`, `icon-512.png` and `icon-maskable-512.png` (extra safe-zone padding for Android). The service-worker cache was renamed to `ours-shell-v2` so installed copies fetch the new shell.
+- **Unchanged on purpose:** the light/dark preference key (`vb27-appearance`) and per-person prefs, so nobody's setting resets; the backup format and its `app.name` field, so old and new backups stay compatible; the database, Storage, auth, RLS, edge functions and Spotify.
 
 ## Phase 3: scrolling, dark mode, sounds and Our Soundtrack 2027
 
