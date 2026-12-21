@@ -85,6 +85,102 @@ export interface GoalProgressEntry extends Base {
   created_by: string | null
 }
 
+// ---------------------------------------------------------------- Phase 3 (migration 009)
+export type EventOwner = Theme
+export interface CalendarCategory extends Base {
+  name: string
+  color: string
+  icon: string | null
+  position: number
+  hidden: boolean
+  created_by: string | null
+}
+export interface CalendarEvent extends Base {
+  title: string
+  description: string | null
+  notes: string | null
+  all_day: boolean
+  starts_at: string | null
+  ends_at: string | null
+  start_date: string | null
+  end_date: string | null
+  timezone: string
+  owner: EventOwner
+  is_private: boolean
+  category_id: string | null
+  location_text: string | null
+  url: string | null
+  color: string | null
+  rrule: string | null
+  split_from_id: string | null
+  reminder_minutes: number | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface CalendarEventException extends Base {
+  event_id: string
+  occurrence_key: string
+  cancelled: boolean
+  title: string | null
+  description: string | null
+  notes: string | null
+  location_text: string | null
+  starts_at: string | null
+  ends_at: string | null
+  start_date: string | null
+  end_date: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface CalendarEventPlace extends Base {
+  event_id: string
+  place_id: string | null
+  position: number
+  label: string
+  address: string | null
+}
+export type PlaceStatus = 'want_to_go' | 'visited' | 'favourite' | 'not_interested'
+export interface MapPlaceCategory extends Base {
+  name: string
+  color: string
+  icon: string | null
+  position: number
+  hidden: boolean
+  created_by: string | null
+}
+export interface MapPlace extends Base {
+  name: string
+  lat: number
+  lng: number
+  original_lat: number | null
+  original_lng: number | null
+  source: 'search' | 'manual'
+  source_ref: string | null
+  address: string | null
+  city: string | null
+  country: string | null
+  country_code: string | null
+  category_id: string | null
+  status: PlaceStatus
+  description: string | null
+  notes: string | null
+  photo_path: string | null
+  website: string | null
+  price_level: number | null
+  duration_minutes: number | null
+  rating: number | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface MapPlaceVisit extends Base {
+  place_id: string
+  visited_on: string
+  notes: string | null
+  rating: number | null
+  event_id: string | null
+  created_by: string | null
+}
+
 export interface ObjectiveImage extends Base {
   objective_id: string
   path: string
@@ -384,6 +480,13 @@ export interface Tables {
   music_diary_entries: MusicDiaryEntry
   goal_milestones: GoalMilestone
   goal_progress_entries: GoalProgressEntry
+  calendar_categories: CalendarCategory
+  calendar_events: CalendarEvent
+  calendar_event_exceptions: CalendarEventException
+  calendar_event_places: CalendarEventPlace
+  map_place_categories: MapPlaceCategory
+  map_places: MapPlace
+  map_place_visits: MapPlaceVisit
 }
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
@@ -393,6 +496,8 @@ export const TABLES: TableName[] = [
   'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones',
   'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries',
   'goal_milestones', 'goal_progress_entries',
+  'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places',
+  'map_place_categories', 'map_places', 'map_place_visits',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

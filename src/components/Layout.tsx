@@ -10,6 +10,7 @@ import { Logo, Monogram } from './brand/Logo'
 import { BRAND } from './brand/marks'
 import { AREAS, ACCOUNT, areaFor, isActive, type NavArea, type NavItem } from '../lib/nav'
 import { cx } from '../lib/utils'
+import { useReminders } from '../store/reminders'
 import type { Theme } from '../lib/types'
 
 const boardArt = (t: Theme, size = 20) =>
@@ -18,6 +19,7 @@ const boardTone = (t?: Theme) => (t === 'blue' ? 'text-royal' : t === 'green' ? 
 
 export function Layout({ children }: { children: ReactNode }) {
   const { boardLabel, live, missing } = useData()
+  useReminders()
   const { pathname } = useLocation()
   const [explore, setExplore] = useState(false)
   const [menu, setMenu] = useState<string | null>(null)
@@ -42,7 +44,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {!isDemo && missing.size > 0 && (
         <div className="no-print flex items-center justify-center gap-2 bg-sunflower px-4 py-1.5 text-center text-[12px] text-[#2a2006]">
           <Database size={14} /> New features are waiting for a database update: run{' '}
-          <b>{[...missing].some((t) => !t.startsWith('goal_')) ? '004_phase2.sql' : '008_vision_board.sql'}</b> in Supabase (see README). Your existing data is safe.
+          <b>{[...missing].some((t) => !/^(goal_|calendar_|map_)/.test(t)) ? '004_phase2.sql' : [...missing].some((t) => t.startsWith('goal_')) ? '008_vision_board.sql' : '009_calendar_map.sql'}</b> in Supabase (see README). Your existing data is safe.
         </div>
       )}
 

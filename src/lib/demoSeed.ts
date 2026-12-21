@@ -1,3 +1,4 @@
+import { DEFAULT_CALENDAR_CATEGORIES, DEFAULT_PLACE_CATEGORIES } from './defaults'
 import type { DB, Objective, Theme } from './types'
 import { TABLES } from './types'
 
@@ -160,6 +161,15 @@ export function upgradeDemoDB(db: DB): boolean {
   let changed = false
   const t = now()
   for (const name of TABLES) if (!Array.isArray((db as any)[name])) ((db as any)[name] = []), (changed = true)
+  // Phase 3: the same default categories the 009 migration creates
+  if (!db.calendar_categories.length) {
+    DEFAULT_CALENDAR_CATEGORIES.forEach((c, i) => db.calendar_categories.push({ id: uid(), ...c, position: i + 1, hidden: false, created_by: null, created_at: t, updated_at: t }))
+    changed = true
+  }
+  if (!db.map_place_categories.length) {
+    DEFAULT_PLACE_CATEGORIES.forEach((c, i) => db.map_place_categories.push({ id: uid(), ...c, position: i + 1, hidden: false, created_by: null, created_at: t, updated_at: t }))
+    changed = true
+  }
   for (const p of db.profiles) if (p.theme === 'blue' && p.display_name !== 'Cristian') ((p.display_name = 'Cristian'), (changed = true))
   for (const o of db.objectives) if (o.featured === undefined) ((o.featured = false), (changed = true))
   for (const m of db.memories) if (m.in_wrapped === undefined) ((m.in_wrapped = false), (changed = true))

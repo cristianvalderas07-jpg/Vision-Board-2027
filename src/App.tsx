@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { DataProvider, useData } from './store/data'
 import { ToastProvider } from './store/toast'
@@ -29,6 +29,10 @@ import PlaylistPage from './pages/soundtrack/Playlist'
 import AlbumsPage from './pages/soundtrack/Albums'
 import RemindPage from './pages/soundtrack/Remind'
 import DiaryPage from './pages/soundtrack/Diary'
+
+// the calendar and the map are big; they load only when opened
+const CalendarPage = lazy(() => import('./pages/CalendarPage'))
+const MapPage = lazy(() => import('./pages/MapPage'))
 
 const S = ({ children }: { children: React.ReactNode }) => <SoundtrackLayout>{children}</SoundtrackLayout>
 
@@ -82,6 +86,8 @@ function Gate() {
         <Route path="/" element={<Home />} />
         <Route path="/vision/:theme" element={<BoardPage />} />
         <Route path="/timeline" element={<Timeline />} />
+        <Route path="/calendar" element={<Suspense fallback={<PageLoader />}><CalendarPage /></Suspense>} />
+        <Route path="/map" element={<Suspense fallback={<PageLoader />}><MapPage /></Suspense>} />
         <Route path="/monthly-reset" element={<MonthlyReset />} />
         <Route path="/memories" element={<MemoryWall />} />
         <Route path="/bucket-list" element={<BucketList />} />

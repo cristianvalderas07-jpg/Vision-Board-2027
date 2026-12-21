@@ -45,9 +45,13 @@ const ORDER: Partial<Record<TableName, string>> = {
   music_diary_entries: 'entry_date',
   goal_milestones: 'position',
   goal_progress_entries: 'logged_at',
+  calendar_categories: 'position',
+  map_place_categories: 'position',
+  calendar_event_places: 'position',
+  map_place_visits: 'visited_on',
 }
 
-const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries'])
+const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits'])
 /** Tables the database doesn't have yet (a migration such as 004 or 008 not run) */
 export const missingTables = new Set<TableName>()
 
@@ -153,11 +157,18 @@ class SupabaseBackend implements Backend {
     const { data, error } = await this.sb.functions.invoke(fn, { body })
     if (error) {
       let msg = error.message
+      let code: string | null = null
       try {
         const ctx = (error as any).context
-        if (ctx?.json) msg = (await ctx.json())?.error ?? msg
+        if (ctx?.json) {
+          const j = await ctx.json()
+          msg = j?.error ?? msg
+          code = j?.code ?? null
+        }
       } catch {}
-      throw new Error(msg)
+      // FunctionsFetchError = the function isn't deployed / unreachable
+      if (!code && /Failed to send a request|FunctionsFetchError|404/i.test(`${error.name} ${error.message}`)) code = 'FUNCTION_UNAVAILABLE'
+      throw Object.assign(new Error(msg), { code })
     }
     if ((data as any)?.error) throw new Error((data as any).error)
     return data as T
@@ -287,6 +298,18 @@ class DemoBackend implements Backend {
       db.goal_progress_entries = db.goal_progress_entries.filter((r) => r.objective_id !== id)
       db.memories.forEach((m) => m.objective_id === id && (m.objective_id = null))
     }
+    if (table === 'calendar_events') {
+      db.calendar_event_exceptions = db.calendar_event_exceptions.filter((r) => r.event_id !== id)
+      db.calendar_event_places = db.calendar_event_places.filter((r) => r.event_id !== id)
+      db.map_place_visits.forEach((v) => v.event_id === id && (v.event_id = null))
+      db.calendar_events.forEach((e) => e.split_from_id === id && (e.split_from_id = null))
+    }
+    if (table === 'map_places') {
+      db.map_place_visits = db.map_place_visits.filter((r) => r.place_id !== id)
+      db.calendar_event_places.forEach((l) => l.place_id === id && (l.place_id = null))
+    }
+    if (table === 'calendar_categories') db.calendar_events.forEach((e) => e.category_id === id && (e.category_id = null))
+    if (table === 'map_place_categories') db.map_places.forEach((p) => p.category_id === id && (p.category_id = null))
     if (table === 'dream_jar_items') {
       db.objectives.forEach((o) => o.dream_id === id && (o.dream_id = null))
       db.memories.forEach((m) => m.dream_id === id && (m.dream_id = null))

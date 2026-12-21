@@ -39,10 +39,22 @@ export const RESTRICTED: Record<string, string> = {
     'The sign-up allow-list (email, display_name, theme). Row Level Security gives the app no read access by design, so it cannot be exported. The backup can only PARTLY rebuild it, from profiles, into reconstruction/allowed_members.sql: it contains only people who already created an account. An e-mail that was allowed to register but never signed up cannot be recovered from any backup made by the app, and must be added by hand. The original list is not reproduced exactly.',
 }
 
+/**
+ * Tables whose rows depend on WHO makes the backup (Row Level Security on purpose, migration 009).
+ * Everything the signed-in person may see is exported; the other person's PRIVATE calendar events
+ * are not, by design. Each person's own backup holds their own private events.
+ */
+export const PER_PERSON: Record<string, string> = {
+  calendar_events:
+    'Private calendar events are visible only to their owner, so this backup contains the private events of the person who made it, plus every shared and non-private event — not the other person’s private ones. For a copy of everything, each of you downloads a backup.',
+  calendar_event_exceptions: 'Changes to single days of the other person’s PRIVATE repeating events are not included (same rule as calendar_events).',
+  calendar_event_places: 'Place links of the other person’s PRIVATE events are not included (same rule as calendar_events).',
+}
+
 /** Tables that are never legitimately empty in a working installation. */
 export const MUST_HAVE_ROWS = ['profiles', 'boards']
 
-/** Foreign keys between app tables (from migrations 001–008), for the integrity report. */
+/** Foreign keys between app tables (from migrations 001–009), for the integrity report. */
 export const RELATIONS: { table: string; column: string; parent: string; array?: boolean; enforced: boolean }[] = [
   { table: 'categories', column: 'board_id', parent: 'boards', enforced: true },
   { table: 'objectives', column: 'board_id', parent: 'boards', enforced: true },
@@ -68,6 +80,15 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'memories', column: 'objective_id', parent: 'objectives', enforced: true },
   { table: 'memories', column: 'dream_id', parent: 'dream_jar_items', enforced: true },
   { table: 'monthly_reflections', column: 'focus_goal_ids', parent: 'objectives', array: true, enforced: false },
+  // 009
+  { table: 'calendar_events', column: 'category_id', parent: 'calendar_categories', enforced: true },
+  { table: 'calendar_events', column: 'split_from_id', parent: 'calendar_events', enforced: true },
+  { table: 'calendar_event_exceptions', column: 'event_id', parent: 'calendar_events', enforced: true },
+  { table: 'calendar_event_places', column: 'event_id', parent: 'calendar_events', enforced: true },
+  { table: 'calendar_event_places', column: 'place_id', parent: 'map_places', enforced: true },
+  { table: 'map_places', column: 'category_id', parent: 'map_place_categories', enforced: true },
+  { table: 'map_place_visits', column: 'place_id', parent: 'map_places', enforced: true },
+  { table: 'map_place_visits', column: 'event_id', parent: 'calendar_events', enforced: true },
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
@@ -83,6 +104,7 @@ export const FILE_COLUMNS: { table: string; column: string; array?: boolean; whe
   { table: 'home_inspiration', column: 'path' },
   { table: 'boards', column: 'cover_path' },
   { table: 'dream_jar_items', column: 'image_path' },
+  { table: 'map_places', column: 'photo_path' },
   { table: 'home_items', column: 'image_path' },
   { table: 'music_tracks', column: 'artwork_path' },
   { table: 'timeline_events', column: 'image_paths', array: true },
@@ -100,5 +122,7 @@ export const RESTORE_ORDER = [
   'sticky_notes', 'timeline_events', 'monthly_reflections', 'memories', 'bucket_list_items',
   'achievements', 'quotes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs',
   'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month',
-  'albums_of_the_month', 'music_memories', 'music_diary_entries', 'activity_log',
+  'albums_of_the_month', 'music_memories', 'music_diary_entries',
+  'calendar_categories', 'map_place_categories', 'map_places', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_visits',
+  'activity_log',
 ]

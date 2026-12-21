@@ -1,7 +1,7 @@
 // The single place that decides whether a backup is COMPLETE.
 // Used by the exporter (from what it did) and by the validator (from what is
 // actually inside the ZIP), so the two judgements use identical rules.
-import { EXCLUDED, RESTRICTED } from './schema'
+import { EXCLUDED, RESTRICTED, PER_PERSON } from './schema'
 
 export type BackupStatus = 'COMPLETE' | 'COMPLETE_WITH_EXCLUSIONS' | 'INCOMPLETE' | 'FAILED'
 
@@ -44,7 +44,7 @@ export interface ClassifyInput {
 export interface Classification {
   status: BackupStatus
   reasons: string[]
-  exclusions: { table: string; kind: 'excluded' | 'restricted'; why: string }[]
+  exclusions: { table: string; kind: 'excluded' | 'restricted' | 'per_person'; why: string }[]
 }
 
 export function classify(i: ClassifyInput): Classification {
@@ -59,6 +59,7 @@ export function classify(i: ClassifyInput): Classification {
     switch (t.status) {
       case 'exported':
         if (!t.count_verified) reasons.push(`Table ${t.name}: exported rows were not verified against the database count.`)
+        else if (PER_PERSON[t.name]) exclusions.push({ table: t.name, kind: 'per_person', why: PER_PERSON[t.name] })
         break
       case 'excluded':
         if (EXCLUDED[t.name]) exclusions.push({ table: t.name, kind: 'excluded', why: EXCLUDED[t.name] })

@@ -397,3 +397,139 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------- Our Calendar (FullCalendar in OURS colours) */
+.ours-calendar .fc {
+  --fc-border-color: rgb(var(--line));
+  --fc-page-bg-color: rgb(var(--paper));
+  --fc-neutral-bg-color: rgb(var(--soft) / 0.5);
+  --fc-today-bg-color: rgb(var(--accent) / 0.08);
+  --fc-now-indicator-color: rgb(var(--stamp));
+  --fc-event-text-color: #fff;
+  --fc-highlight-color: rgb(var(--accent) / 0.15);
+  font-size: 13px;
+  color: rgb(var(--ink));
+}
+.ours-calendar .fc .fc-scrollgrid {
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgb(var(--card));
+}
+.ours-calendar .fc .fc-col-header-cell-cushion,
+.ours-calendar .fc .fc-daygrid-day-number {
+  color: rgb(var(--ink-soft));
+  text-decoration: none;
+  font-weight: 500;
+}
+.ours-calendar .fc .fc-day-today .fc-daygrid-day-number {
+  background: rgb(var(--ink));
+  color: rgb(var(--paper));
+  border-radius: 999px;
+  min-width: 24px;
+  text-align: center;
+  margin: 3px;
+  padding: 2px 6px;
+}
+.ours-calendar .fc .fc-timegrid-slot-label-cushion,
+.ours-calendar .fc .fc-timegrid-axis-cushion {
+  color: rgb(var(--ink-soft));
+  font-size: 11px;
+}
+.ours-calendar .fc .fc-event {
+  border-radius: 5px;
+  padding: 1px 4px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ours-calendar .fc .fc-daygrid-dot-event {
+  color: rgb(var(--ink));
+}
+.ours-calendar .fc .fc-daygrid-dot-event:hover {
+  background: rgb(var(--soft) / 0.6);
+}
+/* personal events: a little stripe so whose it is reads at a glance */
+.ours-calendar .fc .owner-blue.fc-h-event,
+.ours-calendar .fc .owner-blue.fc-v-event {
+  box-shadow: inset 3px 0 0 #14254a;
+}
+.ours-calendar .fc .owner-green.fc-h-event,
+.ours-calendar .fc .owner-green.fc-v-event {
+  box-shadow: inset 3px 0 0 #2f5a3c;
+}
+.ours-calendar .fc .timeline-layer {
+  background: transparent !important;
+  border: 1px dashed rgb(var(--ink-soft) / 0.6) !important;
+  color: rgb(var(--ink-soft)) !important;
+}
+.ours-calendar .fc .timeline-layer .fc-event-main {
+  color: rgb(var(--ink-soft));
+}
+.ours-calendar .fc .fc-more-link {
+  color: rgb(var(--accent));
+  font-weight: 600;
+}
+.ours-calendar .fc .fc-popover {
+  background: rgb(var(--card));
+  border-color: rgb(var(--line));
+}
+.ours-calendar .fc .fc-popover-header {
+  background: rgb(var(--soft));
+}
+@media (max-width: 640px) {
+  .ours-calendar .fc {
+    font-size: 11.5px;
+  }
+  .ours-calendar .fc .fc-daygrid-day-frame {
+    min-height: 64px;
+  }
+}
+
+/* ------------------------------------------------------------- Our Map (Leaflet) */
+.ours-map.leaflet-container {
+  font-family: 'DM Sans', system-ui, sans-serif;
+  background: rgb(var(--soft));
+}
+.ours-map.leaflet-container a {
+  color: rgb(var(--accent));
+}
+.ours-pin {
+  background: transparent;
+  border: 0;
+}
+.ours-draft-pin {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgb(var(--stamp));
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 6px rgb(var(--stamp) / 0.25);
+  animation: ours-pulse 1.6s ease-out infinite;
+}
+@keyframes ours-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(var(--stamp) / 0.45); }
+  100% { box-shadow: 0 0 0 14px rgb(var(--stamp) / 0); }
+}
+.ours-map .leaflet-bar a {
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  background: rgb(var(--card));
+  color: rgb(var(--ink));
+  border-color: rgb(var(--line));
+}
+.leaflet-control-attribution {
+  font-size: 10px;
+}
+/* grey dark mode: a dimmed, inverted street map (tiles are images, so this is a filter) */
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.6);
+}
+.dark .ours-map .leaflet-control-attribution {
+  background: rgb(var(--card) / 0.85);
+  color: rgb(var(--ink-soft));
+}
+.dark .ours-map .leaflet-tooltip {
+  background: rgb(var(--card));
+  color: rgb(var(--ink));
+  border-color: rgb(var(--line));
+}

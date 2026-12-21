@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  CalendarRange, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
+  CalendarRange, CalendarDays, MapPinned, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
 } from 'lucide-react'
 import type { Theme } from './types'
 
@@ -50,7 +50,9 @@ export const AREAS: NavArea[] = [
     label: 'Our Life',
     blurb: 'What we live, listen to and celebrate',
     items: [
-      { to: '/timeline', label: 'Timeline', desc: 'Plans and dates through the year', icon: CalendarRange },
+      { to: '/calendar', label: 'Our Calendar', desc: 'Dates, plans, gym, trips — all in one', icon: CalendarDays },
+      { to: '/map', label: 'Our Map', desc: 'Places to go, places we loved', icon: MapPinned },
+      { to: '/timeline', label: 'Timeline', desc: 'Milestones through the year', icon: CalendarRange },
       { to: '/soundtrack', label: 'Our Soundtrack', desc: 'Songs of the month and playlists', icon: Disc3 },
       { to: '/experiences', label: 'Shared Experiences', desc: 'Things we do again and again', icon: Repeat },
       { to: '/milestones', label: 'Our Milestones', desc: 'Firsts and big moments', icon: BookHeart },

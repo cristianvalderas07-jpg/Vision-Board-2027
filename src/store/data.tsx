@@ -24,6 +24,8 @@ interface DataApi {
   insert: <T extends TableName>(table: T, row: Partial<Row<T>>) => Promise<Row<T> | null>
   update: <T extends TableName>(table: T, id: string, patch: Partial<Row<T>>) => Promise<void>
   removeWithUndo: <T extends TableName>(table: T, row: Row<T>, opts?: { label?: string; message?: string; children?: { table: TableName; rows: any[] }[]; files?: string[] }) => Promise<void>
+  /** delete rows without an undo toast (for rows an edit replaces) */
+  removeSilently: (table: TableName, ids: string[]) => Promise<void>
   log: (verb: string, entity_type: string, summary: string, entity_id?: string | null, scope?: string | null) => void
   upload: (file: File, folder: string) => Promise<{ path: string; width: number; height: number }>
   board: (theme: Theme) => Board | undefined
@@ -38,9 +40,9 @@ interface DataApi {
 const Ctx = createContext<DataApi>(null as unknown as DataApi)
 export const useData = () => useContext(Ctx)
 
-const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones'])
+const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places'])
 const ADD_SOUND = new Set<string>(['objectives', 'memories', 'bucket_list_items', 'dream_jar_items', 'timeline_events', 'home_items', 'home_inspiration', 'relationship_milestones', 'shared_experiences', 'sticky_notes', 'quotes', 'bingo_cards', 'playlist_items', 'music_memories', 'music_diary_entries', 'music_collections'])
-const CREATED_BY = new Set<TableName>(['categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
+const CREATED_BY = new Set<TableName>(['calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const toast = useToast()
@@ -110,6 +112,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
           out.bingo_card_items = prev.bingo_card_items.filter((im) => im.objective_id !== old?.id)
           out.goal_milestones = prev.goal_milestones.filter((m) => m.objective_id !== old?.id)
           out.goal_progress_entries = prev.goal_progress_entries.filter((e) => e.objective_id !== old?.id)
+        }
+        if (event === 'DELETE' && table === 'calendar_events') {
+          out.calendar_event_exceptions = prev.calendar_event_exceptions.filter((x) => x.event_id !== old?.id)
+          out.calendar_event_places = prev.calendar_event_places.filter((x) => x.event_id !== old?.id)
+        }
+        if (event === 'DELETE' && table === 'map_places') {
+          out.map_place_visits = prev.map_place_visits.filter((x) => x.place_id !== old?.id)
+          out.calendar_event_places = prev.calendar_event_places.map((x) => (x.place_id === old?.id ? { ...x, place_id: null } : x))
         }
         if (event === 'DELETE' && table === 'bingo_cards') out.bingo_card_items = prev.bingo_card_items.filter((im) => im.card_id !== old?.id)
         return out
@@ -196,6 +206,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     },
     [user, patchLocal, fail],
+  )
+
+  const removeSilently = useCallback<DataApi['removeSilently']>(
+    async (table, ids) => {
+      if (!ids.length) return
+      patchLocal(table, (l) => l.filter((r) => !ids.includes(r.id)))
+      try {
+        for (const id of ids) await backend.remove(table, id)
+      } catch (e) {
+        fail(e)
+      }
+    },
+    [patchLocal, fail],
   )
 
   const log = useCallback<DataApi['log']>(
@@ -327,7 +350,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   )
 
   const api: DataApi = {
-    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, log, upload,
+    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, log, upload,
     board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables,
   }
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>

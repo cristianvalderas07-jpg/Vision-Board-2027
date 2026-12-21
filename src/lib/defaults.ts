@@ -1,0 +1,25 @@
+// Default categories — the same lists migration 009 inserts in Supabase (kept in step by hand).
+export const DEFAULT_CALENDAR_CATEGORIES: { name: string; color: string; icon: string }[] = [
+  { name: 'Dates & Romance', color: '#c0607a', icon: 'heart' },
+  { name: 'Work', color: '#5b7fa6', icon: 'briefcase' },
+  { name: 'University', color: '#7d6bb3', icon: 'graduation-cap' },
+  { name: 'Travel', color: '#3f9c9c', icon: 'plane' },
+  { name: 'Fitness', color: '#5e9e5a', icon: 'dumbbell' },
+  { name: 'Food & Restaurants', color: '#d08a3c', icon: 'utensils' },
+  { name: 'Activities & Experiences', color: '#b9933a', icon: 'sparkles' },
+  { name: 'Personal', color: '#8a8f99', icon: 'user' },
+  { name: 'Important', color: '#c2412d', icon: 'alert-circle' },
+]
+export const DEFAULT_PLACE_CATEGORIES: { name: string; color: string; icon: string }[] = [
+  { name: 'Restaurants', color: '#d0643c', icon: 'utensils' },
+  { name: 'Cafés & Brunch', color: '#a3794f', icon: 'coffee' },
+  { name: 'Bars & Nightlife', color: '#8a4fb0', icon: 'wine' },
+  { name: 'Parks & Nature', color: '#4f9a55', icon: 'trees' },
+  { name: 'Beaches', color: '#2f9bb8', icon: 'waves' },
+  { name: 'Activities', color: '#c99a2e', icon: 'ticket' },
+  { name: 'Museums & Culture', color: '#6a6fc2', icon: 'landmark' },
+  { name: 'Shopping', color: '#c25a8c', icon: 'shopping-bag' },
+  { name: 'Romantic Places', color: '#d04f6a', icon: 'heart' },
+  { name: 'Travel & Getaways', color: '#3f86c2', icon: 'plane' },
+  { name: 'Other', color: '#7c8aa5', icon: 'map-pin' },
+]
