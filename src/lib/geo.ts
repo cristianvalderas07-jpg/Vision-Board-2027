@@ -130,21 +130,86 @@ const DEMO: FoundPlace[] = [
   { name: 'Parque del Retiro', lat: 40.4153, lng: -3.6845, address: 'Plaza de la Independencia 7, Madrid, Spain', city: 'Madrid', country: 'Spain', country_code: 'ES', ref: null, kind: 'leisure:park' },
 ]
 
+// ---------------------------------------------------------------- Nominatim straight from the browser
+// Search runs from the person's own browser (their own connection, identified by the site's Referer, as
+// Nominatim's policy allows). Shared cloud servers — like the one the "geo" function runs on — are often
+// throttled by Nominatim because thousands of other apps use the same addresses. The function stays as a
+// fallback. Policy kept: only on Enter (no autocomplete), at most one request per ~1.1 s, results cached.
+const NOMINATIM = 'https://nominatim.openstreetmap.org'
+let lastCall = 0
+let queue: Promise<unknown> = Promise.resolve()
+const memo = new Map<string, unknown>()
+
+async function nominatimDirect<T>(path: string, params: Record<string, string>): Promise<T> {
+  const url = `${NOMINATIM}${path}?${new URLSearchParams({ format: 'jsonv2', 'accept-language': 'en', ...params })}`
+  if (memo.has(url)) return memo.get(url) as T
+  const run = async () => {
+    const wait = lastCall + 1100 - Date.now()
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+    lastCall = Date.now()
+    const res = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin' })
+    if (!res.ok) throw Object.assign(new Error(`Nominatim ${res.status}`), { status: res.status })
+    return res.json()
+  }
+  const p = queue.then(run, run)
+  queue = p.catch(() => {})
+  const value = (await p) as T
+  memo.set(url, value)
+  return value
+}
+
+function shape(r: any): FoundPlace {
+  const a = r.address ?? {}
+  return {
+    name: r.name || a.amenity || a.tourism || a.leisure || a.shop || a.road || String(r.display_name ?? '').split(',')[0],
+    lat: +r.lat,
+    lng: +r.lon,
+    address: r.display_name ?? null,
+    city: a.city ?? a.town ?? a.village ?? a.suburb ?? a.municipality ?? null,
+    country: a.country ?? null,
+    country_code: a.country_code ? String(a.country_code).toUpperCase() : null,
+    ref: r.osm_type && r.osm_id ? `osm:${r.osm_type}/${r.osm_id}` : null,
+    kind: [r.category, r.type].filter(Boolean).join(':') || null,
+  }
+}
+
 export async function searchPlaces(q: string, near?: LatLng | null): Promise<{ results: FoundPlace[]; demo: boolean }> {
   if (backend.mode === 'demo') {
     const n = q.trim().toLowerCase()
     return { results: DEMO.filter((p) => `${p.name} ${p.address}`.toLowerCase().includes(n) || n.split(/\s+/).some((w) => w.length > 2 && p.name.toLowerCase().includes(w))), demo: true }
   }
-  const r = await call<{ results: FoundPlace[] }>({ action: 'search', q, near: near ?? undefined })
-  return { results: r.results ?? [], demo: false }
+  const params: Record<string, string> = { q: q.trim().slice(0, 200), limit: '8', addressdetails: '1' }
+  if (near && Number.isFinite(near.lat) && Number.isFinite(near.lng)) {
+    const d = 0.5 // prefer what is on screen without excluding the rest of the world
+    params.viewbox = [near.lng - d, near.lat + d, near.lng + d, near.lat - d].join(',')
+    params.bounded = '0'
+  }
+  try {
+    const rows = await nominatimDirect<any[]>('/search', params)
+    return { results: (rows ?? []).map(shape), demo: false }
+  } catch {
+    // e.g. a content blocker in this browser: try through our own server function instead
+    try {
+      const r = await call<{ results: FoundPlace[] }>({ action: 'search', q, near: near ?? undefined })
+      return { results: r.results ?? [], demo: false }
+    } catch (e: any) {
+      if (e instanceof GeoError && (e.code === 'RATE_LIMITED' || e.code === 'FUNCTION_UNAVAILABLE')) throw new GeoError('OpenStreetMap search isn’t answering right now. Try again in a minute, or drop a pin by hand.', e.code)
+      throw e
+    }
+  }
 }
 
 export async function reverseGeocode(p: LatLng): Promise<FoundPlace | null> {
   if (backend.mode === 'demo') return null
   try {
-    return (await call<{ result: FoundPlace | null }>({ action: 'reverse', lat: p.lat, lng: p.lng })).result
+    const r = await nominatimDirect<any>('/reverse', { lat: p.lat.toFixed(6), lon: p.lng.toFixed(6), addressdetails: '1', zoom: '18' })
+    return r && !r.error ? shape(r) : null
   } catch {
-    return null // an address is a nice-to-have; the pin is saved anyway
+    try {
+      return (await call<{ result: FoundPlace | null }>({ action: 'reverse', lat: p.lat, lng: p.lng })).result
+    } catch {
+      return null // an address is a nice-to-have; the pin is saved anyway
+    }
   }
 }
 
