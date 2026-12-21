@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useEffect, useState as useStateR } from 'react'
+import { useEffect, useState as useStateR, lazy, Suspense } from 'react'
 import { Plus, Trash2, LogOut, Share, SquarePlus, RotateCcw, Sun, Moon, Volume2, VolumeX, Loader2, ExternalLink } from 'lucide-react'
 import { usePrefs } from '../store/prefs'
 import { play, type SoundName } from '../lib/sound'
@@ -14,6 +14,10 @@ import { backend, isDemo, resetDemo } from '../lib/backend'
 import type { Theme } from '../lib/types'
 import { cx } from '../lib/utils'
 
+// Loaded only when Settings opens, so the backup code (and its ZIP library)
+// never slows down the rest of the app.
+const BackupSettings = lazy(() => import('../components/settings/BackupSettings'))
+
 export default function SettingsPage() {
   const { me, update, live, boardLabel } = useData()
   const toast = useToast()
@@ -27,6 +31,9 @@ export default function SettingsPage() {
         <Appearance />
         <Sounds />
         <SpotifySection />
+        <Suspense fallback={null}>
+          <BackupSettings />
+        </Suspense>
 
         <Section title="Account">
           <label className="label">Your name</label>

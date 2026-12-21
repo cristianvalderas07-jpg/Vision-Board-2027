@@ -44,7 +44,13 @@ async function currentMember(req: Request) {
   if (!jwt) throw new HttpError(401, 'Not signed in')
   const { data, error } = await admin.auth.getUser(jwt)
   if (error || !data.user) throw new HttpError(401, 'Not signed in')
-  const { data: profile } = await admin.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
+  const { data: profile, error: dbError } = await admin.from('profiles').select('id').eq('id', data.user.id).maybeSingle()
+  if (dbError) {
+    console.error('profiles lookup failed', dbError)
+    throw new HttpError(500, /permission denied/i.test(dbError.message)
+      ? 'The server function has no access to the database tables. Run supabase/migrations/007_service_role_grants.sql in the SQL Editor.'
+      : `Database error: ${dbError.message}`)
+  }
   if (!profile) throw new HttpError(403, 'This vision board is private.')
   return data.user.id as string
 }

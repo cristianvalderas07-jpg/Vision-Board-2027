@@ -27,7 +27,7 @@ Open http://localhost:5173. With no Supabase keys the app runs in **demo mode**.
    ('paige@example.com',    'Paige',    'green')
    ```
    Paste it into a new query and **Run**.
-4. Run `003_fix_names.sql`, `004_phase2.sql`, `005_grants.sql` and `006_soundtrack_prefs.sql` the same way, in that order (new query → paste → Run).
+4. Run `003_fix_names.sql`, `004_phase2.sql`, `005_grants.sql`, `006_soundtrack_prefs.sql` and `007_service_role_grants.sql` the same way, in that order (new query → paste → Run).
 5. **Authentication → Users → Add user → Create new user.** Create one user for each of those two e-mails, set a password, and tick **Auto Confirm User**.
    - Only e-mails listed in `allowed_members` can ever get an account. The database rejects anyone else.
 6. **Authentication → Sign In / Providers → Email:** turn **off** "Allow new users to sign up". This is optional because the database already blocks strangers.
@@ -45,7 +45,7 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
    This *adds* tables and columns and changes nothing that exists. Your current bingo is copied into the new system automatically: same grid size, same goals in the same squares.
 3. Redeploy on Vercel (or just push). No new environment variables are needed.
 
-Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027).
+Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027), then **`007_service_role_grants.sql`** (lets the Spotify Edge Function read the tables; fixes "This vision board is private." when connecting Spotify).
 
 All of these can safely be run more than once. **Never re-run `001` or `002` on a live database** — they were for the first install only. Until a migration has been run, the app keeps working and shows a yellow banner on the sections that need it.
 
@@ -167,6 +167,47 @@ The app does **not** read your listening history and never claims to.
 
 **"Save as a Spotify playlist"** creates (or updates) a private playlist in the account of whoever presses it. The collection then shows when it was last synced and whether it has changed since. Anything not yet synced is labelled "Saved in Vision Board only — not on Spotify".
 
+## Phase 0.2: backup audit and fixes
+
+**How a backup is classified now.** One set of rules (`src/lib/backup/status.ts`) is used twice. The exporter applies it to what it read. The validator applies it again to what is really inside the finished ZIP. The screen shows the stricter of the two results, and the ZIP's integrity can only lower it.
+
+| Result | Meaning |
+| --- | --- |
+| **COMPLETE** | Every table and every file was exported and verified, and nothing was left out. |
+| **COMPLETE WITH EXCLUSIONS** | Everything the app can read was exported and verified. The only things left out are documented, by-design items (`spotify_connections`, `allowed_members`). **This is the best possible result for this project** and the normal result of a good backup. |
+| **INCOMPLETE** | Something required is missing, for example: a table not found, refused, failed or still changing; a file not downloaded or the wrong size; a Storage folder that could not be listed; an allow-list that cannot be rebuilt; a damaged table file; or a manifest that claims more than the ZIP contains. |
+| **FAILED** | No usable ZIP: cancelled, session lost, or the ZIP itself is damaged. |
+
+Every table gets an explicit status: `exported`, `excluded`, `restricted`, `inaccessible`, `missing` or `failed`. Every table created by the migrations must be accounted for.
+
+**Consistency.** Before and after reading a table, the exporter records its row count and newest `updated_at`. If either changed, the table is read again, up to 3 times in total, and then marked failed. At the end every table is checked once more, and any change made after a table was read is listed. The backup is *not* a single point-in-time snapshot of the whole database; the manifest says so.
+
+**allowed_members** can't be read by the app, by design. The backup can only **partly** rebuild it from `profiles` (same three columns, copied there at sign-up) into `reconstruction/allowed_members.sql`. Only people who already created an account are in it. An e-mail that was allowed but never signed up can't be recovered from any backup made by the app, and must be added by hand. If `profiles` can't rebuild even that, the backup is INCOMPLETE.
+
+**Validation** reports eight checks separately: ZIP integrity (the CRC-32 of every entry, and every entry listed), JSON integrity, record counts and manifest totals, Storage files (size and SHA-256), table completeness, documented exclusions, relationships, and recovery limitations.
+
+## Phase 0.1: Backup & Data Protection
+
+**Settings → Backup & Data Protection → Create Complete Backup** downloads one ZIP with every database table and every photo. It **only reads** your data: it uses your normal sign-in and existing permissions. No migration, no new table, no change to any setting.
+
+**What it does**
+1. **Checks what is there.** It lists the tables (from the project's migrations, plus any extra table the server reports), counts each one and lists every file in the `vision` bucket. You see tables, records, files and an estimated size before anything starts.
+2. **Exports every table.** It pages through each table in batches of up to 1,000 rows, ordered by `id` (keyset paging, so no duplicates and no gaps). It only stops on an empty page, so a lower *Max rows* setting can't cut it short. Each table is counted before and after: if the exported rows don't match, the table is marked failed and the backup INCOMPLETE. `activity_log` is exported in full.
+3. **Downloads every file** with its original path, three at a time. It retries up to 3 times (1 s, 3 s, 9 s), checks each file's size against Storage and records a SHA-256 hash. If some files still fail, it asks whether to **retry them** or **finish without them** (then the backup is INCOMPLETE).
+4. **Writes reports:** `database_summary`, `storage_summary`, `missing_files` (rows pointing at files that aren't in Storage), `orphan_files` (files nobody points to), `export_errors` and `integrity_report` (counts, sizes, every relationship).
+5. **Builds the ZIP** as a stream. In Chrome/Edge on a computer it is written straight to a file you choose, using little memory. Other browsers keep it in memory, and very large backups are refused there with an explanation.
+6. **Validates the finished ZIP** by re-reading it with a separate reader. It checks that every JSON parses and that the counts and every SHA-256 hash match. The result is COMPLETE, INCOMPLETE or FAILED, plus the validation outcome. A download button only appears for a ZIP that validated.
+
+**Check a backup file** (same screen) validates any backup ZIP from your computer, again read-only.
+
+**ZIP layout:** `manifest.json`, `data/<table>.json`, `files/<original path>`, `report/*.json`, `schema/migrations/*.sql`, `README.txt` (what everything is, and how a restore would work).
+
+**Never in a backup:** passwords and sessions, the Spotify tokens (`spotify_connections`, secrets), API keys and server secrets. `allowed_members` is invisible to the app by design; only the people who already have an account can be rebuilt from `profiles`.
+
+**Recommended routine:** once a month, and always before running any new SQL migration. Keep the file somewhere other than your computer too.
+
+The engine is in `src/lib/backup/` and the screen in `src/components/settings/BackupSettings.tsx`. Tests: `npm test`, which runs `tests/backup.test.ts`.
+
 ## Phase 4: drag-and-drop image upload
 
 On a computer, photos can be dragged straight from Finder, Explorer or the desktop onto any place that accepts images. The usual **Upload / Add photos** buttons are still there, and on iPhone tapping them still opens the photo picker. Buttons and drops go through the same upload code (`src/store/uploads.tsx`).
@@ -230,7 +271,7 @@ Never put the Supabase **service_role** key or the Spotify **Client Secret** in 
   - album ratings and the diary;
   - Memory Wall songs;
   - the Wrapped music slides.
-- Migrations 005 and 006 on Postgres, including re-runs. Spotify tokens are unreadable by signed-in users.
+- Migrations 005, 006 and 007 on Postgres, including re-runs. Without 007, the server role gets "permission denied for table profiles"; with it, the server role can read. Spotify tokens are unreadable by signed-in users.
 - The Edge Function passes Deno's type check and answers correctly when unconfigured (503) and when unauthenticated (401).
 
 **Phase 4, tested here** (by script, with real `DataTransfer` drag events carrying real image files):
@@ -248,6 +289,36 @@ Never put the Supabase **service_role** key or the Spotify **Client Secret** in 
 - On a 375 px touch screen, the "Add photos" button still opens the file picker (accepting images and HEIC, multiple), with no overflow.
 - Wheel scrolling still works, and there were no console errors.
 
+**Phase 0.2, tested here.** All with mock data, never a real project:
+- 40 unit tests, including the 14 required scenarios.
+- 3 deliberate code breakages, each caught by the tests.
+- Browser runs in demo mode:
+  - a good backup gave COMPLETE WITH EXCLUSIONS, and Python re-verified every hash, count and checksum;
+  - an allow-list that could not be rebuilt gave INCOMPLETE, and the last usable backup stayed the earlier one;
+  - the demo data was unchanged afterwards.
+
+**Phase 0.1 (backup), tested here.** These checks run against mocks and the demo, never a real Supabase project:
+- 23 unit tests:
+  - paging past 1,000 rows, including a server that returns only 300 rows per page;
+  - retries, and a table that keeps failing;
+  - a row count that doesn't match;
+  - an unexpected permission error;
+  - downloads that fail, are retried and recover;
+  - a truncated download;
+  - an expired session, renewed and not renewable;
+  - Storage listed in tiny pages;
+  - a table found only on the server;
+  - empty `profiles`;
+  - saving to disk piece by piece;
+  - cancelling;
+  - a validator catching a changed byte, a truncated ZIP and a missing manifest;
+  - SHA-256 against WebCrypto.
+- The Supabase source run through a full backup with a client that throws on any write call. No write was attempted.
+- A browser run in demo mode:
+  - the downloaded ZIP was COMPLETE and validated;
+  - Python checked every table and file hash independently;
+  - the demo database and stored photos were byte-for-byte unchanged afterwards.
+
 **Not tested here** (no access to your Supabase project, a real Spotify app or a real iPhone):
 - The real Spotify login, search and playlist sync.
 - Real logins.
@@ -255,6 +326,7 @@ Never put the Supabase **service_role** key or the Spotify **Client Secret** in 
 - Signed photo links.
 - Storage uploads and deletions.
 - Safari's own behaviour on a real iPhone.
+- The backup against your real Supabase project (only you can run it; it is read-only).
 - Drag-and-drop from a real desktop (only simulated drag events were used here; Chrome, Safari and Firefox all send the same events).
 
 Please check these in your first session. Here's a 2-minute test: sign in on both phones, then add a goal on one and watch it appear on the other. Then lock one phone for a minute, unlock it and edit something. The app re-fetches everything and rebuilds the realtime connection when it comes back to the foreground.

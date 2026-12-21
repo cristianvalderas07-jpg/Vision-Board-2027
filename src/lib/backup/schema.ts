@@ -1,0 +1,97 @@
+// What the backup knows about the database. Table names are read from the
+// project's own migration files (bundled at build time), so a table added in
+// a future migration is picked up automatically.
+
+const MIGRATIONS = import.meta.glob('../../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+/** [file name, SQL text] in order, e.g. ['001_schema.sql', '…'] */
+export const migrationFiles: [string, string][] = Object.entries(MIGRATIONS)
+  .map(([p, sql]) => [p.split('/').pop()!, sql] as [string, string])
+  .sort((a, b) => a[0].localeCompare(b[0]))
+
+export const latestMigration = migrationFiles.length ? migrationFiles[migrationFiles.length - 1][0].slice(0, 3) : 'unknown'
+
+/** Every `public.*` table created by the migrations, in order of first appearance. */
+export function tablesFromMigrations(files = migrationFiles): string[] {
+  return Object.keys(migrationOfTables(files))
+}
+
+/** table → the migration file that creates it, e.g. { music_tracks: '006_soundtrack_prefs.sql' } */
+export function migrationOfTables(files = migrationFiles): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [file, sql] of files) {
+    for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)/gi)) {
+      if (!(m[1] in out)) out[m[1]] = file
+    }
+  }
+  return out
+}
+
+/** Tables that are never exported, and why. */
+export const EXCLUDED: Record<string, string> = {
+  spotify_connections:
+    'Holds Spotify access and refresh tokens (secrets). Deliberately never exported; the browser has no permission to read it anyway. After a restore each person reconnects Spotify in Settings.',
+}
+
+/** Tables whose rows the signed-in app cannot see by design (RLS with no read policy). */
+export const RESTRICTED: Record<string, string> = {
+  allowed_members:
+    'The sign-up allow-list (email, display_name, theme). Row Level Security gives the app no read access by design, so it cannot be exported. The backup can only PARTLY rebuild it, from profiles, into reconstruction/allowed_members.sql: it contains only people who already created an account. An e-mail that was allowed to register but never signed up cannot be recovered from any backup made by the app, and must be added by hand. The original list is not reproduced exactly.',
+}
+
+/** Tables that are never legitimately empty in a working installation. */
+export const MUST_HAVE_ROWS = ['profiles', 'boards']
+
+/** Foreign keys between app tables (from migrations 001–007), for the integrity report. */
+export const RELATIONS: { table: string; column: string; parent: string; array?: boolean; enforced: boolean }[] = [
+  { table: 'categories', column: 'board_id', parent: 'boards', enforced: true },
+  { table: 'objectives', column: 'board_id', parent: 'boards', enforced: true },
+  { table: 'objectives', column: 'category_id', parent: 'categories', enforced: true },
+  { table: 'objective_images', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'bingo_cards', column: 'board_id', parent: 'boards', enforced: true },
+  { table: 'bingo_card_items', column: 'card_id', parent: 'bingo_cards', enforced: true },
+  { table: 'bingo_card_items', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'sticky_notes', column: 'board_id', parent: 'boards', enforced: true },
+  { table: 'experience_logs', column: 'experience_id', parent: 'shared_experiences', enforced: true },
+  { table: 'playlist_items', column: 'collection_id', parent: 'music_collections', enforced: true },
+  { table: 'playlist_items', column: 'track_id', parent: 'music_tracks', enforced: true },
+  { table: 'songs_of_the_month', column: 'track_id', parent: 'music_tracks', enforced: true },
+  { table: 'albums_of_the_month', column: 'track_id', parent: 'music_tracks', enforced: true },
+  { table: 'music_memories', column: 'track_id', parent: 'music_tracks', enforced: true },
+  { table: 'music_memories', column: 'memory_id', parent: 'memories', enforced: true },
+  { table: 'music_diary_entries', column: 'track_id', parent: 'music_tracks', enforced: true },
+  { table: 'relationship_milestones', column: 'memory_ids', parent: 'memories', array: true, enforced: false },
+]
+
+/** Columns that point at a person (profiles.id). Checked in every table that has them. */
+export const PERSON_COLUMNS = [
+  'created_by', 'updated_by', 'completed_by', 'done_by', 'unlocked_by', 'actor_id',
+  'selected_by', 'added_by', 'spotify_synced_by', 'picked_by',
+]
+
+/** Columns that hold paths of files in the `vision` Storage bucket. */
+export const FILE_COLUMNS: { table: string; column: string; array?: boolean; when?: (row: any) => boolean }[] = [
+  { table: 'objective_images', column: 'path' },
+  { table: 'memories', column: 'path' },
+  { table: 'home_inspiration', column: 'path' },
+  { table: 'boards', column: 'cover_path' },
+  { table: 'dream_jar_items', column: 'image_path' },
+  { table: 'home_items', column: 'image_path' },
+  { table: 'music_tracks', column: 'artwork_path' },
+  { table: 'timeline_events', column: 'image_paths', array: true },
+  { table: 'relationship_milestones', column: 'image_paths', array: true },
+  { table: 'app_settings', column: 'value', when: (r) => r?.key === 'home_photo' },
+]
+
+/** A value that is a real Storage path (not a built-in demo picture or a web link). */
+export const isStoragePath = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 3 && !v.startsWith('demo:') && !/^[a-z]+:\/\//i.test(v) && v.includes('/')
+
+/** Suggested order for a future restore (parents before children). */
+export const RESTORE_ORDER = [
+  'profiles', 'boards', 'categories', 'objectives', 'objective_images', 'bingo_cards', 'bingo_card_items',
+  'sticky_notes', 'timeline_events', 'monthly_reflections', 'memories', 'bucket_list_items', 'dream_jar_items',
+  'achievements', 'quotes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs',
+  'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month',
+  'albums_of_the_month', 'music_memories', 'music_diary_entries', 'activity_log',
+]
