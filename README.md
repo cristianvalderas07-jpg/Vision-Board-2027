@@ -49,6 +49,8 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
 
 Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027), then **`007_service_role_grants.sql`** (lets the Spotify Edge Function read the tables; fixes "This vision board is private." when connecting Spotify).
 
+**OURS Phase 3:** `009_calendar_map.sql` + the `geo` function — see “Phase 3” below for the exact steps.
+
 **OURS Phase 2:** after making a fresh backup (Settings → Backup → download the ZIP and keep it somewhere safe), run **`008_vision_board.sql`** the same way. It only *adds* columns and two tables (see “Phase 2” below); every existing goal, memory, dream and reflection stays exactly as it is. Until it has run, the app works as before and simply hides the new goal, reset, memory and dream options.
 
 All of these can safely be run more than once. **Never re-run `001` or `002` on a live database** — they were for the first install only. Until a migration has been run, the app keeps working and shows a yellow banner on the sections that need it.
@@ -115,6 +117,34 @@ src/components/        UI kit, illustrations, layout & navigation, objective pan
 src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
+
+## Phase 3 (OURS): Our Calendar and Our Map
+
+Migration **`009_calendar_map.sql`** (additive, one transaction, safe to re-run) + Edge Function **`geo`**. Nothing existing is changed.
+
+**Set-up, in this order**
+1. **Backup first:** Settings → Backup → download the ZIP and keep it.
+2. Push this version to GitHub (Vercel deploys it). Until step 3, the two new pages say they need the migration; everything else works as before.
+3. Supabase → **SQL Editor → New query** → paste `supabase/migrations/009_calendar_map.sql` → **Run**. It creates 7 tables and the default categories.
+4. **Routes (walk / bike / drive):** create a free account at openrouteservice.org, copy your API key, then Supabase → **Edge Functions → Secrets → Add** `ORS_API_KEY` = your key. (Optional: `GEO_APP_URL` = your site address.)
+5. **Deploy the `geo` function:** Supabase → **Edge Functions → Deploy a new function → Via Editor**, name it exactly **`geo`**, paste `supabase/functions/geo/index.ts`, **Deploy** (leave “Verify JWT” on). Without it you can still drop pins by hand; search and routes show a clear message instead.
+
+**What's inside**
+- **Our Calendar** (`/calendar`): month, week, day and agenda views (FullCalendar v6, MIT); quick create by tapping a day/slot; drag to move or resize (desktop and touch), and on any device you can change date/time in the event itself; search; filters by whose and category; Timeline dates as an optional read-only layer; editable categories (9 defaults).
+  - **Repeats** use one row per series with an RFC 5545 rule, expanded only for the dates on screen — never copied — in the event's own time zone (a 07:00 gym stays at 07:00 across daylight-saving changes). Single-day changes are *exceptions*; editing or deleting offers *only this / this and following / the whole series*.
+  - **Privacy:** Together (both edit), personal (both see, only the owner edits), personal + **Private** (only the owner sees it). Enforced by Row Level Security in the database, not just hidden in the app.
+  - **Reminders:** shown inside OURS (and as a browser notification if allowed) while it is open — they do **not** fire when OURS is closed. For that, use **“Add to my phone's calendar”** (.ics with the alarm); note the phone copy doesn't update if you change the event later. Push notifications are a possible later step.
+- **Our Map** (`/map`): real interactive map (Leaflet + OpenStreetMap tiles, attribution shown); search (OpenStreetMap/Nominatim through the `geo` function, on Enter — Nominatim forbids autocomplete and allows 1 request/second, which the function enforces and caches) or drop a pin; categories (11 defaults) and statuses Want to Go / Visited / Favourite / Not Interested; visit history; the map opens where most of your places are.
+  - **Nearby** with 1/3/5/10/20 km radius, **Plan** mode (pick places, see straight-line distances, check walk/drive routes, create the calendar event with those places). Straight-line distances are always labelled as such.
+  - **Routes** via openrouteservice (free plan: 2,000 routes/day, 40/minute): distance and estimated time, no live traffic. **Public transport** is not calculated in OURS: it opens Google Maps or Apple Maps.
+  - Editing a place's name or address never moves its pin; “Move pin” does, and “Put it back” returns it to where it was first saved.
+- **Links:** events can hold several saved places (in order) or a free-text address. Deleting a place never deletes an event — the event keeps the place's name. A visit is never recorded automatically; “Mark as visited” can point to a past event.
+
+**Backups:** the 7 tables and place photos are exported like everything else. Private events belong to their owner, so each backup contains its maker's private events but not the other person's — the backup says so (COMPLETE WITH EXCLUSIONS). For a copy of everything, each of you downloads a backup.
+
+**Free services and their limits** — OSM tiles: light use with attribution, no offline download. Nominatim: 1 req/s overall, no autocomplete. openrouteservice: 2,000 routes/day, non-commercial. Google/Apple Maps links: no key. Cost: €0.
+
+**Tests:** `npm test` (recurrence/time zones, distances, backups) and `supabase/tests/009_rls_test.sql` — run against a *local* Postgres only, never production — checks the privacy rules as Cristian, Paige and an outsider.
 
 ## Phase 2 (OURS): a Vision Board that measures, reflects and remembers
 

@@ -41,6 +41,12 @@ function fixture(opts: { memories?: number } = {}) {
   // m2 is referenced but not in Storage
   mk('home/2027-01/us.jpg', 1234)
   mk('home/2027-01/orphan.jpg', 99)
+  // 009: a place with a photo, linked to an event, with a visit
+  data.map_places = [{ id: uuid(600), name: 'Bondi', lat: -33.89, lng: 151.27, photo_path: 'places/2027-03/bondi.jpg', created_by: p2, updated_at: ts(60) }]
+  data.calendar_events = [{ id: uuid(700), title: 'Swim', owner: 'shared', is_private: false, created_by: p1, updated_at: ts(61) }]
+  data.calendar_event_places = [{ id: uuid(701), event_id: uuid(700), place_id: uuid(600), label: 'Bondi', updated_at: ts(62) }]
+  data.map_place_visits = [{ id: uuid(602), place_id: uuid(600), event_id: uuid(700), visited_on: '2027-03-01', created_by: p2, updated_at: ts(63) }]
+  mk('places/2027-03/bondi.jpg', 4321)
   return { data, files }
 }
 
@@ -165,8 +171,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 33 tables (008 added goal_milestones and goal_progress_entries); all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(33)
+  it('the migrations define 40 tables (008 added 2, 009 added 7); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(40)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -219,11 +225,17 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(31)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(38)
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
     expect(tableOf(r, 'activity_log').records).toBe(1205)
+    // 009: the new tables are exported, and private calendar events are documented as per-person
+    for (const t of ['calendar_events', 'calendar_categories', 'map_places', 'map_place_visits', 'calendar_event_places']) expect(tableOf(r, t)?.status, t).toBe('exported')
+    expect(r.report!.exclusions.find((x: any) => x.table === 'calendar_events')?.kind).toBe('per_person')
+    expect(r.report!.exclusions.find((x: any) => x.table === 'map_places')).toBeUndefined()
+    expect(r.manifest.files.some((f: any) => f.path === 'places/2027-03/bondi.jpg' && f.status === 'exported')).toBe(true)
+    expect(tableOf(r, 'map_places').records).toBe(1)
   })
 
   it('2. a missing table → INCOMPLETE, named with its migration', async () => {
@@ -586,7 +598,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(31)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(38)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)
