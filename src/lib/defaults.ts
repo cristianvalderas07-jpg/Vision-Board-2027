@@ -64,3 +64,13 @@ export const DEFAULT_FIN_CATEGORIES: { kind: 'income' | 'expense'; name: string;
   { kind: 'expense', name: 'Personal care', color: '#c99a2e', icon: 'sparkles' }, { kind: 'expense', name: 'Gifts', color: '#c2607e', icon: 'gift' },
   { kind: 'expense', name: 'Pets', color: '#b9873a', icon: 'paw-print' }, { kind: 'expense', name: 'Other', color: '#7c8aa5', icon: 'circle-ellipsis' },
 ]
+
+/** Same 12 as migration 012 */
+export const DEFAULT_EXPERIENCE_CATEGORIES: { name: string; color: string; icon: string }[] = [
+  { name: 'Travel', color: '#3f9c9c', icon: 'plane' }, { name: 'Adventures', color: '#c0603c', icon: 'mountain' },
+  { name: 'Romantic', color: '#c2607e', icon: 'heart' }, { name: 'Food & restaurants', color: '#d08a3c', icon: 'utensils' },
+  { name: 'Nature', color: '#5e9e5a', icon: 'trees' }, { name: 'Culture', color: '#8a5fb0', icon: 'landmark' },
+  { name: 'Entertainment', color: '#d0a23c', icon: 'ticket' }, { name: 'Personal growth', color: '#4f9a6a', icon: 'sprout' },
+  { name: 'Learning', color: '#4f8fb5', icon: 'graduation-cap' }, { name: 'Celebrations', color: '#c99a2e', icon: 'party-popper' },
+  { name: 'Challenges', color: '#b9573a', icon: 'flag' }, { name: 'Other', color: '#7c8aa5', icon: 'circle-ellipsis' },
+]

@@ -240,17 +240,41 @@ export interface Memory extends Base {
   favorite?: boolean
   objective_id?: string | null
   dream_id?: string | null
+  // --- migration 012 ---
+  experience_id?: string | null
 }
 
 export interface BucketItem extends Base {
   title: string
+  /** the experience's description */
   notes: string | null
   done: boolean
   done_at: string | null
   done_by: string | null
   position: number
   created_by: string | null
+  // --- migration 012: the Bucket List is "Our Experiences" (all optional, empty on old rows) ---
+  status?: ExperienceStatus | null
+  category_id?: string | null
+  priority?: 'low' | 'medium' | 'high' | null
+  owner?: Theme
+  cover_path?: string | null
+  target_date?: string | null
+  estimated_budget?: number | null
+  actual_cost?: number | null
+  currency?: string | null
+  location?: string | null
+  place_id?: string | null
+  event_id?: string | null
+  dream_id?: string | null
+  objective_id?: string | null
+  fin_goal_id?: string | null
+  outcome_notes?: string | null
+  completed_on?: string | null
+  archived_at?: string | null
+  updated_by?: string | null
 }
+export type ExperienceStatus = 'idea' | 'planned' | 'booked' | 'in_progress' | 'completed' | 'cancelled' | 'postponed'
 
 export interface DreamItem extends Base {
   title: string
@@ -675,6 +699,8 @@ export interface FinTransaction extends Owned {
   place_id: string | null
   event_id: string | null
   import_id: string | null
+  /** migration 012 */
+  experience_id?: string | null
 }
 export interface FinBudget extends Owned {
   name: string
@@ -803,7 +829,104 @@ export interface Tables {
   fin_settlements: FinSettlement
   fin_scenarios: FinScenario
   fin_fx_rates: FinFxRate
+  experience_categories: ExperienceCategory
+  rewards: Reward
+  reward_redemptions: RewardRedemption
+  future_letters: FutureLetter
+  future_letter_details: FutureLetterDetails
+  future_letter_parts: FutureLetterPart
+  future_letter_files: FutureLetterFile
+  future_letter_marks: FutureLetterMark
 }
+// ---------------------------------------------------------------- Our Future (migration 012)
+export interface ExperienceCategory extends Base {
+  name: string
+  color: string
+  icon: string | null
+  position: number
+  is_default: boolean
+  created_by: string | null
+}
+export type RewardCondition = 'manual' | 'objective' | 'milestone' | 'experience' | 'badge'
+export interface Reward extends Base {
+  name: string
+  description: string | null
+  image_path: string | null
+  category: string | null
+  owner: Theme
+  estimated_cost: number | null
+  currency: string | null
+  effort: 'small' | 'medium' | 'big' | null
+  condition_kind: RewardCondition
+  objective_id: string | null
+  milestone_id: string | null
+  experience_id: string | null
+  badge_key: string | null
+  unlocked_at: string | null
+  unlocked_by: string | null
+  repeatable: boolean
+  archived_at: string | null
+  notes: string | null
+  position: number
+  created_by: string | null
+  updated_by: string | null
+}
+export interface RewardRedemption extends Base {
+  reward_id: string
+  redeemed_by: string | null
+  redeemed_on: string
+  notes: string | null
+  transaction_id: string | null
+  client_key: string | null
+}
+export type LetterKind = 'personal' | 'to_partner' | 'shared'
+export type LetterOccasion = 'end_2027' | 'birthday' | 'anniversary' | 'milestone' | 'date'
+/** The envelope: no title, no text (those are only returned when the database allows it). */
+export interface FutureLetter extends Base {
+  kind: LetterKind
+  author_id: string
+  recipient_id: string | null
+  status: 'draft' | 'sealed'
+  unlock_date: string
+  unlock_tz: string
+  /** worked out by the database: 00:00 of unlock_date in unlock_tz */
+  unlock_at: string
+  occasion: LetterOccasion
+  occasion_label: string | null
+  ready_by: string[]
+  sealed_at: string | null
+  sealed_by: string | null
+}
+export interface FutureLetterDetails extends Base {
+  letter_id: string
+  title: string
+  tags: string[]
+  cover_path: string | null
+  objective_id: string | null
+  dream_id: string | null
+  experience_id: string | null
+  updated_by: string | null
+}
+export interface FutureLetterPart extends Base {
+  letter_id: string
+  writer_id: string
+  body: string
+}
+export interface FutureLetterFile extends Base {
+  letter_id: string
+  path: string
+  name: string | null
+  mime: string | null
+  size: number | null
+  added_by: string | null
+}
+export interface FutureLetterMark extends Base {
+  letter_id: string
+  user_id: string
+  opened_at: string | null
+  archived_at: string | null
+}
+
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
   'profiles', 'boards', 'categories', 'objectives', 'objective_images', 'timeline_events',
@@ -818,6 +941,8 @@ export const TABLES: TableName[] = [
   'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
   'fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring',
   'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates',
+  'experience_categories', 'rewards', 'reward_redemptions',
+  'future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files', 'future_letter_marks',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

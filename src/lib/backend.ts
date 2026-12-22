@@ -5,8 +5,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
  * (receipts and savings covers; personal/<user id>/… is readable only by that person, shared/… by both);
  * every other path is in "vision", as before.
  */
-export function whereIs(path: string): { bucket: 'vision' | 'finance'; name: string } {
-  return path.startsWith('finance/') ? { bucket: 'finance', name: path.slice('finance/'.length) } : { bucket: 'vision', name: path }
+/** App paths → Storage bucket: "finance/…" and "letters/…" live in their own private buckets (migrations 011, 012). */
+export function whereIs(path: string): { bucket: 'vision' | 'finance' | 'letters'; name: string } {
+  for (const b of ['finance', 'letters'] as const) if (path.startsWith(b + '/')) return { bucket: b, name: path.slice(b.length + 1) }
+  return { bucket: 'vision', name: path }
 }
 function byBucket(paths: string[]) {
   const m = new Map<string, string[]>()
@@ -19,6 +21,7 @@ function byBucket(paths: string[]) {
 import type { DB, SessionUser, TableName, Tables, PersonTheme } from './types'
 import { TABLES } from './types'
 import { demoSeed, DEMO_PROFILES, demoArtUrl, upgradeDemoDB } from './demoSeed'
+import { letterVisible, letterReadable, letterWritable, letterDeletable, zonedMidnight } from './future'
 
 export type ChangeEvent = 'INSERT' | 'UPDATE' | 'DELETE'
 export type ChangeHandler = (table: TableName, event: ChangeEvent, row: any, old: any) => void
@@ -43,6 +46,10 @@ export interface Backend {
   uploadImage(path: string, blob: Blob): Promise<void>
   removeImages(paths: string[]): Promise<void>
   imageUrls(paths: string[]): Promise<Record<string, string>>
+  /** Call a database function (e.g. letter_seal) as the signed-in user */
+  rpc<T = any>(fn: string, args?: Record<string, any>): Promise<T>
+  /** Fresh rows of one table whose column is one of the values (what the database lets this user read NOW) */
+  selectIn<T extends TableName>(table: T, column: string, values: string[]): Promise<Tables[T][]>
   /** Call a Supabase Edge Function as the signed-in user (not available in demo mode) */
   invoke<T = any>(fn: string, body: Record<string, any>): Promise<T>
 }
@@ -77,10 +84,14 @@ const ORDER: Partial<Record<TableName, string>> = {
   recipe_ingredients: 'position',
   planned_meals: 'meal_date',
   shopping_items: 'position',
+  experience_categories: 'position',
+  rewards: 'position',
+  future_letters: 'unlock_at',
 }
 
 const FIN_OWNED = new Set<string>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_scenarios'])
-const PHASE2 = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits', 'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements'])
+const LETTER_CONTENT = new Set<string>(['future_letter_details', 'future_letter_parts', 'future_letter_files'])
+const PHASE2 = new Set<TableName>(['experience_categories', 'rewards', 'reward_redemptions', 'future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files', 'future_letter_marks', 'fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits', 'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements'])
 /** Tables the database doesn't have yet (a migration such as 004 or 008 not run) */
 export const missingTables = new Set<TableName>()
 
@@ -203,6 +214,17 @@ class SupabaseBackend implements Backend {
   async removeImages(paths: string[]) {
     if (!paths.length) return
     for (const [bucket, names] of byBucket(paths)) await this.sb.storage.from(bucket).remove(names.map((p) => whereIs(p).name))
+  }
+  async rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
+    const { data, error } = await this.sb.rpc(fn, args)
+    if (error) throw new Error(error.message)
+    return data as T
+  }
+  async selectIn<T extends TableName>(table: T, column: string, values: string[]) {
+    if (!values.length) return []
+    const { data, error } = await this.sb.from(table).select('*').in(column, values)
+    if (error) throw error
+    return (data ?? []) as Tables[T][]
   }
   async invoke<T = any>(fn: string, body: Record<string, any>): Promise<T> {
     const { data, error } = await this.sb.functions.invoke(fn, { body })
@@ -335,13 +357,121 @@ class DemoBackend implements Backend {
       const b = db.fin_budgets.find((x) => x.id === row.budget_id)
       return !b || b.visibility === 'shared' || b.owner_id === me
     }
+    // Our Future (migration 012) — demo only: uses this device's clock. The real lock is the database's.
+    if (table === 'future_letters') return letterVisible(row, me)
+    if (LETTER_CONTENT.has(table)) return letterReadable(db.future_letters.find((l) => l.id === row.letter_id), me, Date.now())
+    if (table === 'future_letter_marks') return row.user_id === me
     return true
+  }
+  private refuse(msg = 'new row violates row-level security policy'): never {
+    throw new Error(msg)
   }
   async fetchAll() {
     const db = this.load()
     const out = structuredClone(db) as any
-    for (const t of [...FIN_OWNED, 'fin_goal_entries', 'fin_budget_amounts']) if (out[t]) out[t] = out[t].filter((r: any) => this.visible(db, t, r))
+    for (const t of [...FIN_OWNED, 'fin_goal_entries', 'fin_budget_amounts', 'future_letters', ...LETTER_CONTENT, 'future_letter_marks'])
+      if (out[t]) out[t] = out[t].filter((r: any) => this.visible(db, t, r))
     return out as DB
+  }
+  async selectIn<T extends TableName>(table: T, column: string, values: string[]) {
+    const db = this.load()
+    return structuredClone((db[table] as any[]).filter((r) => values.includes(r[column]) && this.visible(db, table, r))) as Tables[T][]
+  }
+  /** Demo stand-ins for the database functions of migration 012 (same rules, this device's clock). */
+  async rpc<T = any>(fn: string, args: Record<string, any> = {}): Promise<T> {
+    if (fn === 'server_now') return new Date().toISOString() as T
+    const db = this.load()
+    const me = this.me()
+    const l = db.future_letters.find((x) => x.id === args.p_letter)
+    if (!l || !me || !letterVisible(l, me)) throw new Error('Letter not found')
+    const hasText = db.future_letter_parts.some((p) => p.letter_id === l.id && p.body.trim()) || db.future_letter_files.some((f) => f.letter_id === l.id)
+    const now = new Date().toISOString()
+    if (fn === 'letter_seal') {
+      if (l.author_id !== me) throw new Error('Letter not found')
+      if (l.kind === 'shared') throw new Error('A shared letter is sealed when both of you mark it ready')
+      if (l.status !== 'draft') throw new Error('This letter is already sealed')
+      if (Date.parse(l.unlock_at) <= Date.now()) throw new Error('The opening date must be in the future')
+      if (!hasText) throw new Error('Write something before sealing')
+      Object.assign(l, { status: 'sealed', sealed_at: now, sealed_by: me, ready_by: [], updated_at: now })
+    } else if (fn === 'letter_set_ready') {
+      if (l.kind !== 'shared') throw new Error('Letter not found')
+      if (l.status !== 'draft') throw new Error('This letter is already sealed')
+      let r = l.ready_by.filter((x) => x !== me)
+      if (args.p_ready) {
+        if (Date.parse(l.unlock_at) <= Date.now()) throw new Error('The opening date must be in the future')
+        if (!hasText) throw new Error('Write something before sealing')
+        r = [...r, me]
+      }
+      const all = db.profiles.every((p) => r.includes(p.id))
+      Object.assign(l, all ? { status: 'sealed', sealed_at: now, sealed_by: me, ready_by: r } : { ready_by: r }, { updated_at: now })
+    } else if (fn === 'letter_unseal') {
+      if (l.author_id !== me) throw new Error('Letter not found')
+      if (l.kind === 'shared') throw new Error('A shared letter can’t be unsealed')
+      if (l.status !== 'sealed') throw new Error('This letter isn’t sealed')
+      if (Date.now() >= Date.parse(l.unlock_at)) throw new Error('This letter has already opened')
+      Object.assign(l, { status: 'draft', sealed_at: null, sealed_by: null, ready_by: [], updated_at: now })
+    } else throw new Error(`Unknown function ${fn}`)
+    this.save(db)
+    this.emit('future_letters', 'UPDATE', l, null)
+    return structuredClone(l) as T
+  }
+  /** Demo stand-in for the 012 triggers and write policies. */
+  private future(db: DB, table: string, row: any, old: any | null) {
+    const me = this.me()
+    const letterOf = (id: string) => db.future_letters.find((l) => l.id === id)
+    if (table === 'future_letters') {
+      if (!old) {
+        Object.assign(row, { author_id: me, status: 'draft', ready_by: [], sealed_at: null, sealed_by: null })
+        if (row.kind === 'to_partner' && (!row.recipient_id || row.recipient_id === me)) this.refuse('A letter to the other person needs the other person as recipient')
+        if (row.kind !== 'to_partner') row.recipient_id = null
+      } else {
+        if (!letterWritable(old, me)) this.refuse()
+        for (const k of ['kind', 'author_id', 'recipient_id', 'status', 'ready_by', 'sealed_at', 'sealed_by'])
+          if (k in row && JSON.stringify(row[k]) !== JSON.stringify(old[k])) this.refuse(`permission denied for column ${k}`)
+        if (row.unlock_date !== old.unlock_date || row.unlock_tz !== old.unlock_tz) row.ready_by = []
+      }
+      row.unlock_at = zonedMidnight(row.unlock_date, row.unlock_tz)
+    } else if (LETTER_CONTENT.has(table)) {
+      const l = letterOf(row.letter_id)
+      if (!letterWritable(l, me)) this.refuse()
+      if (table === 'future_letter_parts') {
+        if (!old) row.writer_id = me
+        else if (old.writer_id !== me) this.refuse()
+      }
+      if (table === 'future_letter_files' && !old) {
+        row.added_by = me
+        if (!String(row.path).startsWith(`letters/${row.letter_id}/`)) this.refuse('Attachments must be stored in the letter’s own folder')
+      }
+      if (table === 'future_letter_details') row.updated_by = me
+      if (l && l.status === 'draft' && l.ready_by.length) l.ready_by = []
+    } else if (table === 'future_letter_marks') {
+      if (!old) row.user_id = me
+      else if (old.user_id !== me) this.refuse()
+    } else if (table === 'reward_redemptions' && !old) {
+      const r = db.rewards.find((x) => x.id === row.reward_id)
+      if (r?.archived_at) this.refuse('This reward is archived')
+      if (r && !r.repeatable && db.reward_redemptions.some((x) => x.reward_id === r.id)) this.refuse('This reward has already been redeemed')
+      if (row.client_key && db.reward_redemptions.some((x) => x.client_key === row.client_key)) this.refuse('duplicate key value')
+      row.redeemed_by = me
+    } else if (table === 'bucket_list_items') {
+      // mirror of experience_sync_done
+      const statusChanged = !old || row.status !== old.status
+      if (statusChanged && row.status != null) {
+        if (row.status === 'completed') {
+          row.done = true
+          row.done_at = row.done_at ?? new Date().toISOString()
+          row.completed_on = row.completed_on ?? row.done_at.slice(0, 10)
+        } else Object.assign(row, { done: false, done_at: null, completed_on: null })
+      } else if (old && row.done !== old.done) {
+        if (row.done) {
+          row.done_at = row.done_at ?? new Date().toISOString()
+          if (row.status != null) ((row.status = 'completed'), (row.completed_on = row.completed_on ?? row.done_at.slice(0, 10)))
+        } else {
+          if (row.status === 'completed') row.status = 'planned'
+          Object.assign(row, { done_at: null, completed_on: null })
+        }
+      }
+    }
   }
   async insertMany<T extends TableName>(table: T, rows: Partial<Tables[T]>[]) {
     const out: Tables[T][] = []
@@ -357,6 +487,7 @@ class DemoBackend implements Backend {
     // like the database trigger: the creator owns finance rows
     const owner = FIN_OWNED.has(table) ? { owner_id: this.me(), created_by: this.me() } : {}
     const full = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row, ...owner } as Tables[T]
+    this.future(db, table, full, null)
     ;(db[table] as any[]).push(full)
     this.save(db)
     this.emit(table, 'INSERT', full, null)
@@ -366,15 +497,44 @@ class DemoBackend implements Backend {
     const db = this.load()
     const list = db[table] as any[]
     const i = list.findIndex((r) => r.id === id)
-    if (i < 0) throw new Error('Not found')
-    list[i] = { ...list[i], ...patch, updated_at: new Date().toISOString() }
+    if (i < 0 || !this.visible(db, table, list[i])) throw new Error('Not found')
+    const next = { ...list[i], ...patch, updated_at: new Date().toISOString() }
+    this.future(db, table, next, list[i])
+    list[i] = next
     this.save(db)
     this.emit(table, 'UPDATE', list[i], null)
     return list[i]
   }
   async remove(table: TableName, id: string) {
     const db = this.load()
+    const me = this.me()
+    const victim = (db[table] as any[]).find((r) => r.id === id)
+    if (victim) {
+      if (table === 'future_letters' && !letterDeletable(victim, me, Date.now())) this.refuse('This letter can’t be deleted now')
+      if (LETTER_CONTENT.has(table) && !letterWritable(db.future_letters.find((l) => l.id === victim.letter_id), me)) this.refuse()
+      if (table === 'future_letter_marks' && victim.user_id !== me) this.refuse()
+      if (table === 'rewards' && db.reward_redemptions.some((x) => x.reward_id === id)) this.refuse('This reward has been redeemed: archive it instead')
+    }
     ;(db as any)[table] = (db[table] as any[]).filter((r) => r.id !== id)
+    // Our Future (migration 012) cascades and cleared links
+    if (table === 'future_letters') for (const t of [...LETTER_CONTENT, 'future_letter_marks']) (db as any)[t] = (db as any)[t].filter((r: any) => r.letter_id !== id)
+    if (table === 'bucket_list_items') {
+      db.memories.forEach((m) => m.experience_id === id && (m.experience_id = null))
+      db.fin_transactions.forEach((t) => t.experience_id === id && (t.experience_id = null))
+      db.rewards.forEach((r) => r.experience_id === id && (r.experience_id = null))
+      db.future_letter_details.forEach((d) => d.experience_id === id && (d.experience_id = null))
+    }
+    if (table === 'experience_categories') db.bucket_list_items.forEach((e) => e.category_id === id && (e.category_id = null))
+    if (table === 'map_places') db.bucket_list_items.forEach((e) => e.place_id === id && (e.place_id = null))
+    if (table === 'calendar_events') db.bucket_list_items.forEach((e) => e.event_id === id && (e.event_id = null))
+    if (table === 'dream_jar_items') db.bucket_list_items.forEach((e) => e.dream_id === id && (e.dream_id = null))
+    if (table === 'objectives') {
+      db.bucket_list_items.forEach((e) => e.objective_id === id && (e.objective_id = null))
+      db.rewards.forEach((r) => r.objective_id === id && (r.objective_id = null))
+    }
+    if (table === 'goal_milestones') db.rewards.forEach((r) => r.milestone_id === id && (r.milestone_id = null))
+    if (table === 'fin_transactions') db.reward_redemptions.forEach((x) => x.transaction_id === id && (x.transaction_id = null))
+    if (table === 'fin_goals') db.bucket_list_items.forEach((e) => e.fin_goal_id === id && (e.fin_goal_id = null))
     // emulate FK cascades
     if (table === 'objectives') {
       db.objective_images = db.objective_images.filter((r) => r.objective_id !== id)

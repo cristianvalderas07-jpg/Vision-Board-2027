@@ -109,6 +109,7 @@ function PanelBody({ o }: { o: Objective }) {
 
       <GoalProgressEditor o={o} />
       <SavingsLink objectiveId={o.id} />
+      <FutureLinks objectiveId={o.id} />
       <FromDream o={o} />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -373,6 +374,30 @@ function SavingsLink({ objectiveId }: { objectiveId: string }) {
           </div>
         )
       })}
+    </section>
+  )
+}
+
+/** Our Future: experiences planned for this goal and rewards that unlock with it. */
+function FutureLinks({ objectiveId }: { objectiveId: string }) {
+  const { db } = useData()
+  const exps = (db.bucket_list_items ?? []).filter((e) => e.objective_id === objectiveId)
+  const rewards = (db.rewards ?? []).filter((r) => r.condition_kind === 'objective' && r.objective_id === objectiveId)
+  if (!exps.length && !rewards.length) return null
+  return (
+    <section className="mt-4 rounded-md border border-line bg-card/60 p-3 text-sm" aria-label="Our Future">
+      {exps.map((e) => (
+        <div key={e.id} className="flex justify-between gap-2">
+          <Link className="font-medium hover:underline" to={`/future/experiences/${e.id}`}>Experience: {e.title}</Link>
+          <span className="text-xs text-ink-soft">{e.status ? e.status.replace('_', ' ') : e.done ? 'completed' : 'idea'}</span>
+        </div>
+      ))}
+      {rewards.map((r) => (
+        <div key={r.id} className="flex justify-between gap-2">
+          <Link className="font-medium hover:underline" to="/future/rewards">Reward: {r.name}</Link>
+          <span className="text-xs text-ink-soft">unlocks when this goal is completed</span>
+        </div>
+      ))}
     </section>
   )
 }

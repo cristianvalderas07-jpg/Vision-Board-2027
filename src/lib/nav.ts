@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  CalendarRange, CalendarDays, MapPinned, BookOpen, CalendarCheck, ShoppingCart, Archive, BarChart3, LayoutDashboard, ArrowLeftRight, Landmark, PieChart, PiggyBank, Users, FlaskConical, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
+  CalendarRange, CalendarDays, MapPinned, BookOpen, CalendarCheck, ShoppingCart, Archive, BarChart3, LayoutDashboard, ArrowLeftRight, Landmark, PieChart, PiggyBank, Users, FlaskConical, Images, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3, Compass, Mail, Telescope,
 } from 'lucide-react'
 import type { Theme } from './types'
 
@@ -91,8 +91,11 @@ export const AREAS: NavArea[] = [
     label: 'Our Future',
     blurb: 'Where we’re heading together',
     items: [
+      { to: '/future', label: 'Overview', desc: 'What we’re looking forward to', icon: Telescope },
+      { to: '/future/experiences', label: 'Experiences', desc: 'From an idea to having lived it', icon: Compass },
+      { to: '/future/letters', label: 'Future Letters', desc: 'Written today, opened later', icon: Mail },
+      { to: '/future/rewards', label: 'Rewards', desc: 'Something to look forward to', icon: Gift },
       { to: '/our-home', label: 'Our First Home', desc: 'Savings, wishlist and plans', icon: DoorOpen },
-      { to: '/bucket-list', label: 'Bucket List', desc: 'Everything we want to do', icon: ListChecks },
     ],
   },
 ]

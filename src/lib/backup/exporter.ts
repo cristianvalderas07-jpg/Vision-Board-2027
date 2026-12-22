@@ -619,6 +619,12 @@ export async function runBackup(source: BackupSource, sink: ZipSink, opts: RunOp
       const bad = vals.filter((v) => !parent.has(v.value))
       return { ...rel, checked: vals.length, dangling: bad.length, samples: bad.slice(0, 20) }
     })
+    // 012 — Future Letters: envelopes are exported, but a letter's content only if this person could read it now
+    const letterIds = ids.get('future_letters')
+    const withContent = new Set((fkValues.get('future_letter_details.letter_id') ?? []).map((v: any) => v.value))
+    const lettersWithoutContent = letterIds ? [...letterIds].filter((id) => !withContent.has(id)).length : 0
+    if (lettersWithoutContent)
+      issue({ level: 'warning', stage: 'reports', target: 'future_letters', message: `${lettersWithoutContent} sealed letter(s) are in this backup only as envelopes: their text and attachments can’t be read by you yet, so they are NOT included. Only the database itself holds them.` })
     const profiles = ids.get('profiles')
     const personDangling = profiles ? personRefs.filter((r) => !profiles.has(r.value)) : []
     for (const r of relationships) {
@@ -680,6 +686,7 @@ export async function runBackup(source: BackupSource, sink: ZipSink, opts: RunOp
       status: cls.status,
       status_reasons: cls.reasons,
       exclusions: cls.exclusions,
+      ...(letterIds ? { future_letters: { envelopes: letterIds.size, content_not_included: lettersWithoutContent, note: 'Sealed letters you could not read when this backup was made are included only as envelopes (who, when it opens). Their title, text and attachments are not in this backup.' } } : {}),
       status_note: 'Export status. The app then re-reads the finished ZIP and re-applies the same rules; the final result on screen is the stricter of the two.',
       app: { name: 'Vision Board 2027', version: opts.app?.version ?? 'unknown', commit: opts.app?.commit ?? null },
       source: { kind: source.kind, bucket: source.bucket, exported_by: who },

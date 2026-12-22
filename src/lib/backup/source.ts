@@ -69,7 +69,7 @@ export class SupabaseSource implements BackupSource {
   kind = 'supabase' as const
   constructor(private sb: SupabaseClient, private url: string, private anonKey: string, public bucket = 'vision') {}
   /** extra top-level folders that are really other buckets (walked by the exporter after the main bucket) */
-  extraRoots = ['finance']
+  extraRoots = ['finance', 'letters']
 
   async who() {
     const { data } = await this.sb.auth.getSession()
@@ -143,7 +143,10 @@ export class SupabaseSource implements BackupSource {
    * what this person may read, so the other person's personal receipts never appear.
    */
   private route(path: string) {
-    return path === 'finance' || path.startsWith('finance/') ? { bucket: 'finance', name: path.replace(/^finance\/?/, '') } : { bucket: this.bucket, name: path }
+    // "letters" (migration 012) works the same way: only letters this person may read right now are listed
+    for (const b of ['finance', 'letters'])
+      if (path === b || path.startsWith(b + '/')) return { bucket: b, name: path.slice(b.length).replace(/^\//, '') }
+    return { bucket: this.bucket, name: path }
   }
   async list(prefix: string, offset: number, limit: number) {
     const w = this.route(prefix)
@@ -155,7 +158,7 @@ export class SupabaseSource implements BackupSource {
     }
     if (res.error) {
       // a project without migration 011 has no finance bucket: nothing to list there
-      if (w.bucket === 'finance' && /not found|does not exist/i.test(res.error.message ?? '')) return []
+      if ((w.bucket === 'finance' || w.bucket === 'letters') && /not found|does not exist/i.test(res.error.message ?? '')) return []
       throw pgError(res.error, Number(res.error.status ?? res.error.statusCode) || undefined)
     }
     const items = ((res.data ?? []) as any[]).map((it) => ({

@@ -44,7 +44,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {!isDemo && missing.size > 0 && (
         <div className="no-print flex items-center justify-center gap-2 bg-sunflower px-4 py-1.5 text-center text-[12px] text-[#2a2006]">
           <Database size={14} /> New features are waiting for a database update: run{' '}
-          <b>{[...missing].some((t) => !/^(goal_|calendar_|map_|kitchen_|ingredients|recipe|planned_meals|shopping_|pantry_|fin_)/.test(t)) ? '004_phase2.sql' : [...missing].some((t) => t.startsWith('goal_')) ? '008_vision_board.sql' : [...missing].some((t) => /^(calendar_|map_)/.test(t)) ? '009_calendar_map.sql' : [...missing].some((t) => !t.startsWith('fin_')) ? '010_kitchen.sql' : '011_finances.sql'}</b> in Supabase (see README). Your existing data is safe.
+          <b>{migrationFor([...missing])}</b> in Supabase (see README). Your existing data is safe.
         </div>
       )}
 
@@ -79,23 +79,18 @@ export function Layout({ children }: { children: ReactNode }) {
             <nav aria-label={area.label} className="no-scrollbar mx-auto flex h-11 max-w-7xl items-center gap-1 overflow-x-auto px-5 text-[13px] lg:px-6">
               <span className="mr-2 shrink-0 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-soft">{area.label}</span>
               {area.items.map((i) => (
-                <NavLink
+                <Link
                   key={i.to}
                   to={i.to}
-                  className={({ isActive: a }) =>
-                    cx(
-                      'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 transition',
-                      a ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5 hover:text-ink',
-                    )
-                  }
-                >
-                  {({ isActive: a }) => (
-                    <>
-                      {i.board ? <span className={a ? '' : boardTone(i.board)}>{boardArt(i.board, 14)}</span> : i.icon && <i.icon size={14} strokeWidth={1.8} aria-hidden />}
-                      {label(i)}
-                    </>
+                  aria-current={isActive(pathname, i.to) ? 'page' : undefined}
+                  className={cx(
+                    'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 transition',
+                    isActive(pathname, i.to) ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-ink/5 hover:text-ink',
                   )}
-                </NavLink>
+                >
+                  {i.board ? <span className={isActive(pathname, i.to) ? '' : boardTone(i.board)}>{boardArt(i.board, 14)}</span> : i.icon && <i.icon size={14} strokeWidth={1.8} aria-hidden />}
+                  {label(i)}
+                </Link>
               ))}
             </nav>
           </div>
@@ -362,4 +357,16 @@ function BottomLink({ to, label, icon, end, tone }: { to: string; label: string;
       )}
     </NavLink>
   )
+}
+
+/** The oldest migration that isn't run yet, judged by which tables are missing. */
+function migrationFor(missing: string[]) {
+  const FUTURE = /^(future_|experience_categories|rewards|reward_redemptions)/
+  const rest = missing.filter((t) => !FUTURE.test(t))
+  if (!rest.length) return '012_future.sql'
+  if (rest.some((t) => !/^(goal_|calendar_|map_|kitchen_|ingredients|recipe|planned_meals|shopping_|pantry_|fin_)/.test(t))) return '004_phase2.sql'
+  if (rest.some((t) => t.startsWith('goal_'))) return '008_vision_board.sql'
+  if (rest.some((t) => /^(calendar_|map_)/.test(t))) return '009_calendar_map.sql'
+  if (rest.some((t) => !t.startsWith('fin_'))) return '010_kitchen.sql'
+  return '011_finances.sql'
 }

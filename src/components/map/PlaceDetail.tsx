@@ -36,6 +36,7 @@ export function PlaceDetail({
   const linkedEvents = db.calendar_events.filter((e) => linkedEventIds.has(e.id) && canSeeEvent(e, me))
   const mealsHere = (db.planned_meals ?? []).filter((m) => m.place_id === place.id).sort((a, b) => b.meal_date.localeCompare(a.meal_date))
   // Our Finances: what you can see was spent here (the database only returns your personal + shared movements)
+  const experiencesHere = (db.bucket_list_items ?? []).filter((e) => e.place_id === place.id && !e.archived_at)
   const spentHere = new Map<string, { total: number; n: number }>()
   for (const t of db.fin_transactions ?? []) {
     if (t.place_id !== place.id || (t.kind !== 'expense' && t.kind !== 'refund')) continue
@@ -168,6 +169,17 @@ export function PlaceDetail({
         <p className="text-sm text-ink-soft">
           Spent here: {[...spentHere.entries()].map(([cur, x]) => `${new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(x.total)} (${x.n} expense${x.n === 1 ? '' : 's'})`).join(' · ')} — <Link className="underline" to="/finances/transactions">Our Finances</Link>
         </p>
+      )}
+
+      {experiencesHere.length > 0 && (
+        <section aria-label="Experiences here">
+          <h4 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">Experiences here</h4>
+          <ul className="space-y-0.5 text-sm">
+            {experiencesHere.map((e) => (
+              <li key={e.id}><Link className="hover:underline" to={`/future/experiences/${e.id}`}>{e.title}</Link> <span className="text-xs text-ink-soft">· {e.status ? e.status.replace('_', ' ') : e.done ? 'completed' : 'idea'}</span></li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {mealsHere.length > 0 && (

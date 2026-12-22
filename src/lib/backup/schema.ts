@@ -60,6 +60,12 @@ export const PER_PERSON: Record<string, string> = {
   fin_recurring: 'The other person’s personal recurring payments are not included.',
   fin_imports: 'The other person’s import history is not included.',
   fin_scenarios: 'The other person’s personal What-If scenarios are not included.',
+  // 012 — Future Letters: what a person may read depends on who they are AND on the database clock
+  future_letters: 'Envelopes you can see: your own letters, shared ones, and sealed letters addressed to you. The other person’s personal letters and their unsealed drafts to you are not included.',
+  future_letter_details: 'Titles, tags and links of a letter are included only if you could read the letter when this backup was made. SEALED LETTERS YOU CAN’T READ YET (your own personal ones, shared ones, and ones written to you) ARE NOT IN THIS BACKUP — only the database itself holds them.',
+  future_letter_parts: 'The text of a letter is included only if you could read it when this backup was made (drafts you write, letters you wrote to the other person, letters already opened). Sealed letters you can’t read yet are NOT in this backup.',
+  future_letter_files: 'Attachments of a letter follow the same rule as its text: sealed letters you can’t read yet are not included.',
+  future_letter_marks: 'Each person’s own “opened / archived” marks only.',
 }
 
 /** Tables that are never legitimately empty in a working installation. */
@@ -144,6 +150,27 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'fin_splits', column: 'transaction_id', parent: 'fin_transactions', enforced: true },
   { table: 'fin_settlements', column: 'from_tx', parent: 'fin_transactions', enforced: true },
   { table: 'fin_settlements', column: 'to_tx', parent: 'fin_transactions', enforced: true },
+  // 012 — Our Future
+  { table: 'bucket_list_items', column: 'category_id', parent: 'experience_categories', enforced: true },
+  { table: 'bucket_list_items', column: 'place_id', parent: 'map_places', enforced: true },
+  { table: 'bucket_list_items', column: 'event_id', parent: 'calendar_events', enforced: true },
+  { table: 'bucket_list_items', column: 'dream_id', parent: 'dream_jar_items', enforced: true },
+  { table: 'bucket_list_items', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'bucket_list_items', column: 'fin_goal_id', parent: 'fin_goals', enforced: true },
+  { table: 'memories', column: 'experience_id', parent: 'bucket_list_items', enforced: true },
+  { table: 'fin_transactions', column: 'experience_id', parent: 'bucket_list_items', enforced: true },
+  { table: 'rewards', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'rewards', column: 'milestone_id', parent: 'goal_milestones', enforced: true },
+  { table: 'rewards', column: 'experience_id', parent: 'bucket_list_items', enforced: true },
+  { table: 'reward_redemptions', column: 'reward_id', parent: 'rewards', enforced: true },
+  { table: 'reward_redemptions', column: 'transaction_id', parent: 'fin_transactions', enforced: true },
+  { table: 'future_letter_details', column: 'letter_id', parent: 'future_letters', enforced: true },
+  { table: 'future_letter_details', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'future_letter_details', column: 'dream_id', parent: 'dream_jar_items', enforced: true },
+  { table: 'future_letter_details', column: 'experience_id', parent: 'bucket_list_items', enforced: true },
+  { table: 'future_letter_parts', column: 'letter_id', parent: 'future_letters', enforced: true },
+  { table: 'future_letter_files', column: 'letter_id', parent: 'future_letters', enforced: true },
+  { table: 'future_letter_marks', column: 'letter_id', parent: 'future_letters', enforced: true },
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
@@ -151,6 +178,7 @@ export const PERSON_COLUMNS = [
   'created_by', 'updated_by', 'completed_by', 'done_by', 'unlocked_by', 'actor_id',
   'selected_by', 'added_by', 'spotify_synced_by', 'picked_by', 'purchased_by', 'deducted_by',
   'owner_id', 'paid_by', 'other_user', 'from_user', 'to_user',
+  'author_id', 'recipient_id', 'sealed_by', 'writer_id', 'user_id', 'redeemed_by',
 ]
 
 /** Columns that hold paths of files in the `vision` Storage bucket. */
@@ -166,6 +194,11 @@ export const FILE_COLUMNS: { table: string; column: string; array?: boolean; whe
   // in the "finance" bucket (paths start with "finance/")
   { table: 'fin_transactions', column: 'receipt_path' },
   { table: 'fin_goals', column: 'cover_path' },
+  // 012 — Our Future (letters: paths start with "letters/", the private bucket "letters")
+  { table: 'bucket_list_items', column: 'cover_path' },
+  { table: 'rewards', column: 'image_path' },
+  { table: 'future_letter_details', column: 'cover_path' },
+  { table: 'future_letter_files', column: 'path' },
   { table: 'home_items', column: 'image_path' },
   { table: 'music_tracks', column: 'artwork_path' },
   { table: 'timeline_events', column: 'image_paths', array: true },
@@ -180,13 +213,16 @@ export const isStoragePath = (v: unknown): v is string =>
 /** Suggested order for a future restore (parents before children). */
 export const RESTORE_ORDER = [
   'profiles', 'boards', 'categories', 'dream_jar_items', 'objectives', 'objective_images', 'goal_milestones', 'goal_progress_entries', 'bingo_cards', 'bingo_card_items',
-  'sticky_notes', 'timeline_events', 'monthly_reflections', 'memories', 'bucket_list_items',
+  'sticky_notes', 'timeline_events', 'monthly_reflections',
   'achievements', 'quotes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs',
   'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month',
   'albums_of_the_month', 'music_memories', 'music_diary_entries',
   'calendar_categories', 'map_place_categories', 'map_places', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_visits',
   'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
-  'fin_categories', 'fin_accounts', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions',
+  'fin_categories', 'fin_accounts', 'fin_budgets', 'fin_budget_amounts', 'fin_goals',
+  'experience_categories', 'bucket_list_items', 'memories',
+  'fin_recurring', 'fin_imports', 'fin_transactions',
   'fin_goal_entries', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates',
+  'rewards', 'reward_redemptions', 'future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files', 'future_letter_marks',
   'activity_log',
 ]

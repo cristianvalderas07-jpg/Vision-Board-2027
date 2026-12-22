@@ -13,8 +13,10 @@ import { cx, todayISO } from '../../lib/utils'
 type Mode = 'expense' | 'income' | 'transfer'
 const KIND_LABEL: Record<string, string> = { income: 'Income', expense: 'Expense', transfer: 'Transfer', refund: 'Refund', adjustment: 'Adjustment', settlement: 'Settlement' }
 
-export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset }: { tx: FinTransaction | null; onClose: () => void; defaultSpace?: 'personal' | 'shared'; preset?: Partial<FinTransaction> }) {
-  const { db } = useData()
+export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset, onSaved }: { tx: FinTransaction | null; onClose: () => void; defaultSpace?: 'personal' | 'shared'; preset?: Partial<FinTransaction>; onSaved?: (t: FinTransaction) => void }) {
+  const { db, missing } = useData()
+  /** migration 012 adds fin_transactions.experience_id */
+  const futureReady = !missing.has('experience_categories')
   const fin = useFinance()
   const act = useFinanceActions()
   const toast = useToast()
@@ -36,7 +38,8 @@ export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset }: { t
   const [date, setDate] = useState(t?.date ?? preset?.date ?? todayISO())
   const [notes, setNotes] = useState(t?.notes ?? '')
   const [receipt, setReceipt] = useState<string | null>(t?.receipt_path ?? null)
-  const [placeId, setPlaceId] = useState<string | null>(t?.place_id ?? null)
+  const [placeId, setPlaceId] = useState<string | null>(t?.place_id ?? preset?.place_id ?? null)
+  const [experienceId, setExperienceId] = useState<string | null>(t?.experience_id ?? preset?.experience_id ?? null)
   const [listId, setListId] = useState<string | null>(t?.shopping_list_id ?? preset?.shopping_list_id ?? null)
   const [origAmount, setOrigAmount] = useState(t?.original_amount ? String(t.original_amount) : '')
   const [origCur, setOrigCur] = useState(t?.original_currency ?? '')
@@ -95,7 +98,7 @@ export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset }: { t
       }
       const fields: Partial<FinTransaction> = {
         kind: t && readOnlyKind ? t.kind : mode, title: title.trim() || kindCats.find((c) => c.id === categoryId)?.name || (mode === 'income' ? 'Income' : 'Expense'),
-        amount: amt, date, account_id: acc.id, category_id: categoryId, notes: notes.trim() || null, receipt_path: receipt, place_id: placeId, shopping_list_id: listId,
+        amount: amt, date, account_id: acc.id, category_id: categoryId, notes: notes.trim() || null, receipt_path: receipt, place_id: placeId, shopping_list_id: listId, ...(futureReady ? { experience_id: experienceId } : {}),
         original_amount: origAmount && origCur ? num(origAmount) : null, original_currency: origAmount && origCur ? origCur : null,
       }
       if (t) {
@@ -106,6 +109,7 @@ export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset }: { t
       }
       const saved = await act.addTransaction(fields as any)
       if (!saved) return
+      onSaved?.(saved)
       if (split && canSplit && fin.partner) {
         const cat = categoryId ? fin.categories.find((c) => c.id === categoryId) : undefined
         await act.createSplit({ title: saved.title, date, total: saved.amount, currency: saved.currency, category_id: cat?.visibility === 'shared' ? cat.id : null, paid_by: fin.myId, other_user: fin.partner.id, payer_share: shares.payer, other_share: shares.other, method: splitMethod, payer_percent: splitMethod === 'percent' ? num(splitValue) : null, transaction_id: saved.id })
@@ -288,6 +292,14 @@ export function TxEditor({ tx, onClose, defaultSpace = 'personal', preset }: { t
                     {[...db.map_places].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.name}{p.city ? ` · ${p.city}` : ''}</option>)}
                   </select>
                 </label>
+                {futureReady && mode === 'expense' && db.bucket_list_items.some((e) => !e.archived_at) && (
+                  <label className="block text-xs text-ink-soft">Experience it was for (optional)
+                    <select className="field mt-1" value={experienceId ?? ''} onChange={(e) => setExperienceId(e.target.value || null)}>
+                      <option value="">— none —</option>
+                      {db.bucket_list_items.filter((e) => !e.archived_at || e.id === experienceId).map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                    </select>
+                  </label>
+                )}
                 {db.shopping_lists.length > 0 && mode === 'expense' && (
                   <label className="block text-xs text-ink-soft">Shopping list it paid for (optional)
                     <select className="field mt-1" value={listId ?? ''} onChange={(e) => setListId(e.target.value || null)}>

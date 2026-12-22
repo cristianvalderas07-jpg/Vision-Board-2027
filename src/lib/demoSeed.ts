@@ -2,7 +2,7 @@ import { DEFAULT_CALENDAR_CATEGORIES, DEFAULT_PLACE_CATEGORIES } from './default
 import type { DB, Objective, Theme } from './types'
 import { TABLES } from './types'
 import { seedKitchenDemo } from './kitchenDemo'
-import { DEFAULT_FIN_CATEGORIES } from './defaults'
+import { DEFAULT_FIN_CATEGORIES, DEFAULT_EXPERIENCE_CATEGORIES } from './defaults'
 
 // Demo data used only when Supabase isn't configured yet.
 export const DEMO_PROFILES = [
@@ -176,6 +176,12 @@ export function upgradeDemoDB(db: DB): boolean {
   if (!db.fin_categories.length) {
     const t = new Date().toISOString()
     DEFAULT_FIN_CATEGORIES.forEach((c, i) => db.fin_categories.push({ id: crypto.randomUUID(), visibility: 'shared', owner_id: null, ...c, parent_id: null, position: i + 1, archived: false, created_by: null, updated_by: null, created_at: t, updated_at: t }))
+    changed = true
+  }
+  // Phase 6: the default experience categories (same as migration 012)
+  if (!db.experience_categories.length) {
+    const t = new Date().toISOString()
+    DEFAULT_EXPERIENCE_CATEGORIES.forEach((c, i) => db.experience_categories.push({ id: crypto.randomUUID(), ...c, position: i + 1, is_default: true, created_by: null, created_at: t, updated_at: t }))
     changed = true
   }
   // Phase 4: kitchen categories plus a small sample kitchen (demo only)
