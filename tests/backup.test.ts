@@ -72,6 +72,22 @@ function fixture(opts: { memories?: number } = {}) {
   data.fin_goals = [{ id: uuid(930), visibility: 'shared', owner_id: p2, name: 'Japan', target_amount: 6000, currency: 'EUR', objective_id: null, updated_at: ts(85) }]
   data.fin_goal_entries = [{ id: uuid(931), goal_id: uuid(930), kind: 'contribution', amount: 500, date: '2027-04-03', transaction_id: uuid(912), updated_at: ts(86) }]
   for (const t of ['fin_budgets', 'fin_budget_amounts', 'fin_recurring', 'fin_imports', 'fin_scenarios', 'fin_fx_rates']) data[t] = []
+  // 012: Our Future — an opened letter (content readable) and a sealed one for p1 (envelope only)
+  data.experience_categories = [{ id: uuid(940), name: 'Travel', color: '#3f9c9c', position: 1, is_default: true, updated_at: ts(87) }]
+  data.bucket_list_items = [{ id: uuid(941), title: 'Japan', status: 'planned', category_id: uuid(940), place_id: uuid(600), cover_path: 'experiences/2027-04/japan.jpg', done: false, created_by: p1, updated_at: ts(88) }]
+  data.rewards = [{ id: uuid(950), name: 'Dinner out', owner: 'shared', condition_kind: 'experience', experience_id: uuid(941), image_path: 'rewards/2027-04/dinner.jpg', created_by: p1, updated_at: ts(89) }]
+  data.reward_redemptions = [{ id: uuid(951), reward_id: uuid(950), redeemed_by: p1, redeemed_on: '2027-04-06', transaction_id: uuid(913), updated_at: ts(90) }]
+  data.future_letters = [
+    { id: uuid(960), kind: 'personal', author_id: p1, recipient_id: null, status: 'sealed', unlock_date: '2027-04-01', unlock_tz: 'UTC', unlock_at: '2027-04-01T00:00:00Z', updated_at: ts(91) },
+    { id: uuid(961), kind: 'to_partner', author_id: p2, recipient_id: p1, status: 'sealed', unlock_date: '2027-12-31', unlock_tz: 'UTC', unlock_at: '2027-12-31T00:00:00Z', updated_at: ts(91) },
+  ]
+  data.future_letter_details = [{ id: uuid(962), letter_id: uuid(960), title: 'To me', cover_path: `letters/${uuid(960)}/cover.jpg`, updated_at: ts(92) }]
+  data.future_letter_parts = [{ id: uuid(963), letter_id: uuid(960), writer_id: p1, body: 'Hello', updated_at: ts(92) }]
+  data.future_letter_files = [{ id: uuid(964), letter_id: uuid(960), path: `letters/${uuid(960)}/photo.jpg`, added_by: p1, updated_at: ts(92) }]
+  mk('experiences/2027-04/japan.jpg', 1500)
+  mk('rewards/2027-04/dinner.jpg', 1600)
+  mk(`letters/${uuid(960)}/cover.jpg`, 1700)
+  mk(`letters/${uuid(960)}/photo.jpg`, 1800)
   mk(`finance/personal/${p1}/2027-04/dinner.jpg`, 2222)
   mk('finance/shared/2027-04/rent.jpg', 3333)
   mk('recipes/2027-04/step.jpg', 1111)
@@ -199,8 +215,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 62 tables (008 added 2, 009 added 7, 010 added 9, 011 added 13); all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(62)
+  it('the migrations define 70 tables (008 added 2, 009 added 7, 010 added 9, 011 added 13, 012 added 8); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(70)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -253,7 +269,7 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(60)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(68)
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
@@ -280,6 +296,18 @@ describe('required scenarios', () => {
     for (const t of ['fin_splits', 'fin_settlements', 'fin_fx_rates']) expect(r.report!.exclusions.find((x: any) => x.table === t), t).toBeUndefined()
     // receipts from the finance bucket, yours and shared
     for (const f of [`finance/personal/${uuid(900001)}/2027-04/dinner.jpg`, 'finance/shared/2027-04/rent.jpg']) expect(r.manifest.files.some((x: any) => x.path === f && x.status === 'exported' && x.zip_path === `files/${f}`), f).toBe(true)
+    // 012: Our Future exported; letters flagged per person; the sealed letter is counted as "content not included"
+    for (const t of ['experience_categories', 'bucket_list_items', 'rewards', 'reward_redemptions', 'future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files']) {
+      expect(tableOf(r, t)?.status, t).toBe('exported')
+      expect(tableOf(r, t)?.records, t).toBe(data[t].length)
+    }
+    for (const t of ['future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files', 'future_letter_marks']) expect(r.report!.exclusions.some((x: any) => x.table === t && x.kind === 'per_person'), t).toBe(true)
+    for (const t of ['rewards', 'bucket_list_items', 'experience_categories']) expect(r.report!.exclusions.find((x: any) => x.table === t), t).toBeUndefined()
+    expect(r.manifest.future_letters).toEqual(expect.objectContaining({ envelopes: 2, content_not_included: 1 }))
+    expect(r.issues.some((i: any) => i.target === 'future_letters' && /1 sealed letter/.test(i.message))).toBe(true)
+    for (const f of ['experiences/2027-04/japan.jpg', 'rewards/2027-04/dinner.jpg', `letters/${uuid(960)}/cover.jpg`, `letters/${uuid(960)}/photo.jpg`])
+      expect(r.manifest.files.some((x: any) => x.path === f && x.status === 'exported' && x.zip_path === `files/${f}`), f).toBe(true)
+    expect(r.manifest.integrity_summary?.file_references?.missing ?? 0).toBe(0)
   })
 
   it('2. a missing table → INCOMPLETE, named with its migration', async () => {
@@ -642,7 +670,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(60)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(68)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)

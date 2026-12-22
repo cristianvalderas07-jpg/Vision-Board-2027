@@ -49,6 +49,8 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
 
 Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027), then **`007_service_role_grants.sql`** (lets the Spotify Edge Function read the tables; fixes "This vision board is private." when connecting Spotify).
 
+**OURS Phase 6:** `012_future.sql` — see “Phase 6” below (backup first, then check the letter lock with both accounts).
+
 **OURS Phase 5:** `011_finances.sql` — see “Phase 5” below (backup first, then check privacy with both accounts).
 
 **OURS Phase 4:** `010_kitchen.sql` — see “Phase 4” below.
@@ -121,6 +123,49 @@ src/components/        UI kit, illustrations, layout & navigation, objective pan
 src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
+
+## Phase 6 (OURS): Our Future — Future Letters, Experiences, Rewards
+
+Migration **`012_future.sql`** (additive, one transaction, safe to re-run). It creates 8 tables, a private Storage bucket **`letters`** and their security rules, and adds **optional, empty columns** to three existing tables (`bucket_list_items`, `memories.experience_id`, `fin_transactions.experience_id`). No existing row, column or policy is rewritten or removed. No Edge Function, no scheduled job, no API key.
+
+**Set-up, in this order**
+1. **Backup first:** Settings → Backup → download the ZIP (each of you, if you use personal finances).
+2. Push this version to GitHub (Vercel deploys it). Until step 3, Experiences keeps working as the old Bucket List and the other Our Future pages say they need the migration.
+3. Supabase → **SQL Editor → New query** → paste `supabase/migrations/012_future.sql` → **Run**.
+4. Our Future → Future Letters → the globe button → choose **our time zone** (used for every new letter).
+5. **Check the lock with both accounts** (5 minutes; test letters, deleted afterwards):
+   - Cristian: write a letter **to Paige** that opens **tomorrow**, seal it. Paige, on her phone: she sees a sealed envelope "From Cristian" and a countdown, **not** the title or the text.
+   - Cristian: write a letter **to my future self** for tomorrow, seal it: Cristian himself now sees only the envelope. Paige doesn't see it at all.
+   - Both: a **shared** letter, each writes a line, both press "I’m ready to seal": neither can read it any more.
+   - The next day all three open (for the right people). Delete them afterwards (letters can be deleted by their author once opened).
+   - Optional, for the technically curious: in the SQL Editor the letters are of course readable — see "Limits" below.
+
+**How the lock works** (enforced by the database, not by the screen)
+- The envelope (`future_letters`) holds who, for whom, when — never a title or text. Title, text, links and attachments live in separate tables (`future_letter_details`, `_parts`, `_files`) that the database returns only when `letter_readable()` says so, comparing the opening time with **the database’s own clock** (`now()`). A phone’s date, its time zone or anything in the browser can’t change that.
+- Nothing has to run at midnight: every read is checked against the clock, so a letter "opens" the moment its time has passed. There are **no push notifications** — the letter shows as ready the next time you open the app.
+- | type | draft | sealed, before the date | after the date |
+  |---|---|---|---|
+  | to my future self | author | nobody (not even the author) | author |
+  | to the other person | author (the other doesn’t know) | author can reread; recipient sees the envelope only | both |
+  | from both of us | both write their own part | nobody | both |
+- Text can only be written in drafts, each person only their own part. Sealing, "ready" and "take it back" are database functions; nobody can set the status, date or recipient of a sealed letter. A personal or to-the-other letter can be taken back (unsealed) by its author before the date; a shared one can’t. Editing a shared draft cancels both "ready" marks.
+- Attachments go to the private bucket `letters` (`<letter id>/…`), readable exactly when the text is. Letter content is never sent over Realtime, and the Activity log never contains a letter’s title or text (personal letters aren’t logged at all).
+- "31 December 2027" = 00:00 on that day in the time zone you chose, stored as an exact instant.
+
+**Our Experiences** is the Bucket List, grown up: same rows, same ids, plus status (Idea → Planned → Booked → In progress → Completed / Postponed / Cancelled), category, dates, budget, place, event, notes and photos. `done` follows the status (so badges and Wrapped keep counting). Old items with no status show as Idea, or Completed if they were ticked. `/bucket-list` now opens Experiences.
+
+**Our Rewards**: personal or shared, unlocked by hand or when a linked goal, milestone, experience or badge is really completed (checked on the live data — nothing assumed). A one-off reward can be redeemed once (enforced by the database, and a double tap records once). Redeeming never spends money by itself: "Record what it cost" opens the usual Our Finances editor with the estimate to correct, and the redemption keeps a link to that movement. No points system (decided in the proposal; can be added later).
+
+**Links with the rest of OURS** — always to the original record, never a copy, never created without asking: Dream Jar → "Plan it as an experience" (dream marked planned; completed experience offers to mark it come true) · Vision Board goals show their experiences and rewards · Calendar: "Add to Our Calendar" creates one event (moving the date asks to move the event; cancelling asks before removing it), a read-only "experiences" layer, and events link back · Our Map: link an existing place, or "Find & add on Our Map" (search opens, the saved place is linked); places list their experiences · Our Finances: estimated budget vs real spending (movements linked to the experience, converted with the existing rates; each person sees only what they can see), savings goal link · Memory Wall: photos added from a lived experience become linked memories (only when you add them), and a memory shows its experience.
+
+**Backups**: the new tables and files are exported. Letters follow the same rule as private finances, **plus time**: a backup contains a letter’s content only if the person making it could read it at that moment. **Sealed letters you can’t read yet are in your backup only as envelopes** — the manifest (`future_letters.content_not_included`) and the report say how many. Only the database itself (Supabase’s own backups, depending on your plan — check Database → Backups) holds them until they open.
+
+**Limits (honest)**
+- Whoever has access to the Supabase dashboard or the service-role key can read every letter. The rules protect against the app and its API, not against the owner of the project. Encrypting in the browser wouldn’t fix it: someone would have to hold the key until the date, and that someone would be the server.
+- Demo mode imitates the rules in the browser using the device clock (demo only — the real lock is the database).
+- The countdown uses the server’s time when it can; a letter that the countdown says is ready still opens only when the database agrees.
+
+**Tests:** `supabase/tests/012_rls_test.sql` (local Postgres only: 74 checks — the three letter types with both people, a stranger and an anonymous visitor, Storage, sealing/unsealing, session time zone, "time passing", experiences/done sync, rewards) and `tests/future.test.ts`.
 
 ## Phase 5 (OURS): Our Finances — personal and shared money
 
@@ -383,6 +428,8 @@ On a computer, photos can be dragged straight from Finder, Explorer or the deskt
 Never put the Supabase **service_role** key or the Spotify **Client Secret** in Vercel or in the code.
 
 ## What has been tested, and what hasn't
+
+**Phase 6 (Our Future), tested here:** migration 012 applied twice on local Postgres 16 with Supabase stubs, 74/74 security and integrity checks; `npm test` 158/158; a browser run of the demo with test data only (118 checks: every flow, Paige in a second window, no horizontal overflow at 1366 px and 390 px in light and dark) and every earlier browser suite again. **Not tested here:** the real Supabase project (the migration has not been run on it), the real `letters` bucket, and access through Supabase’s HTTP API (only direct database access was tested — see the report).
 
 **Phase 5 (Our Finances), tested here:** migration 011 applied twice on local Postgres 16 with Supabase stubs, 50/50 RLS and integrity checks; `npm test` 142/142; a browser run of the demo with test data only (113 checks: every flow, Paige in a second window seeing only shared data, no horizontal overflow at 1366 px and 390 px in light and dark) and 8 checks of the Kitchen/Map links. **Not tested here:** the real Supabase project (the migration has not been run on it), the real Storage bucket, and Frankfurter (no internet access from the test machine — the "couldn't download a rate" path was tested, a successful download was not).
 
