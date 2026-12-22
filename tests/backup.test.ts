@@ -58,6 +58,22 @@ function fixture(opts: { memories?: number } = {}) {
   data.shopping_items = [{ id: uuid(841), list_id: uuid(840), ingredient_id: uuid(810), name: 'Egg', quantity: 6, unit: 'pc', category_id: uuid(800), pantry_item_id: uuid(850), purchased: true, purchased_by: p2, updated_at: ts(77) }]
   data.pantry_movements = [{ id: uuid(860), pantry_item_id: uuid(850), ingredient_id: uuid(810), name: 'Egg', change: 6, unit: 'pc', reason: 'purchase', shopping_item_id: uuid(841), meal_id: uuid(830), created_by: p2, updated_at: ts(78) }]
   mk('recipes/2027-04/omelette.jpg', 3210)
+  // 011: the person making the backup (p1) sees their personal money and the shared money
+  data.fin_categories = [{ id: uuid(900), visibility: 'shared', owner_id: null, kind: 'expense', name: 'Restaurants', updated_at: ts(80) }]
+  data.fin_accounts = [{ id: uuid(901), visibility: 'personal', owner_id: p1, name: 'Mine', currency: 'EUR', updated_at: ts(81) }, { id: uuid(902), visibility: 'shared', owner_id: p2, name: 'Joint', currency: 'EUR', updated_at: ts(81) }]
+  data.fin_transactions = [
+    { id: uuid(910), visibility: 'personal', owner_id: p1, kind: 'expense', direction: 'out', title: 'Dinner', amount: 100, currency: 'EUR', date: '2027-04-02', account_id: uuid(901), category_id: uuid(900), receipt_path: `finance/personal/${p1}/2027-04/dinner.jpg`, place_id: uuid(600), updated_at: ts(82) },
+    { id: uuid(911), visibility: 'personal', owner_id: p1, kind: 'transfer', direction: 'out', title: 'To joint', amount: 500, currency: 'EUR', date: '2027-04-03', account_id: uuid(901), transfer_id: uuid(919), updated_at: ts(82) },
+    { id: uuid(912), visibility: 'shared', owner_id: p1, kind: 'transfer', direction: 'in', title: 'From me', amount: 500, currency: 'EUR', date: '2027-04-03', account_id: uuid(902), transfer_id: uuid(919), updated_at: ts(82) },
+    { id: uuid(913), visibility: 'shared', owner_id: p2, kind: 'expense', direction: 'out', title: 'Rent', amount: 1200, currency: 'EUR', date: '2027-04-01', account_id: uuid(902), receipt_path: 'finance/shared/2027-04/rent.jpg', updated_at: ts(82) },
+  ]
+  data.fin_splits = [{ id: uuid(920), title: 'Dinner', date: '2027-04-02', total: 100, currency: 'EUR', category_id: uuid(900), paid_by: p1, other_user: p2, payer_share: 60, other_share: 40, transaction_id: uuid(910), updated_at: ts(83) }]
+  data.fin_settlements = [{ id: uuid(921), from_user: p2, to_user: p1, amount: 40, currency: 'EUR', date: '2027-04-05', updated_at: ts(84) }]
+  data.fin_goals = [{ id: uuid(930), visibility: 'shared', owner_id: p2, name: 'Japan', target_amount: 6000, currency: 'EUR', objective_id: null, updated_at: ts(85) }]
+  data.fin_goal_entries = [{ id: uuid(931), goal_id: uuid(930), kind: 'contribution', amount: 500, date: '2027-04-03', transaction_id: uuid(912), updated_at: ts(86) }]
+  for (const t of ['fin_budgets', 'fin_budget_amounts', 'fin_recurring', 'fin_imports', 'fin_scenarios', 'fin_fx_rates']) data[t] = []
+  mk(`finance/personal/${p1}/2027-04/dinner.jpg`, 2222)
+  mk('finance/shared/2027-04/rent.jpg', 3333)
   mk('recipes/2027-04/step.jpg', 1111)
   return { data, files }
 }
@@ -183,8 +199,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 49 tables (008 added 2, 009 added 7, 010 added 9); all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(49)
+  it('the migrations define 62 tables (008 added 2, 009 added 7, 010 added 9, 011 added 13); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(62)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -237,7 +253,7 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(47)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(60)
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
@@ -255,6 +271,15 @@ describe('required scenarios', () => {
       expect(r.report!.exclusions.find((x: any) => x.table === t), t).toBeUndefined()
     }
     for (const f of ['recipes/2027-04/omelette.jpg', 'recipes/2027-04/step.jpg']) expect(r.manifest.files.some((x: any) => x.path === f && x.status === 'exported'), f).toBe(true)
+    // 011: finance tables exported; the personal ones are flagged as per person (the other person's are invisible by design)
+    for (const t of ['fin_accounts', 'fin_transactions', 'fin_goals', 'fin_goal_entries', 'fin_splits', 'fin_settlements', 'fin_categories']) {
+      expect(tableOf(r, t)?.status, t).toBe('exported')
+      expect(tableOf(r, t)?.records, t).toBe(data[t].length)
+    }
+    for (const t of ['fin_accounts', 'fin_transactions', 'fin_goals', 'fin_budgets', 'fin_recurring', 'fin_scenarios']) expect(r.report!.exclusions.some((x: any) => x.table === t && x.kind === 'per_person'), t).toBe(true)
+    for (const t of ['fin_splits', 'fin_settlements', 'fin_fx_rates']) expect(r.report!.exclusions.find((x: any) => x.table === t), t).toBeUndefined()
+    // receipts from the finance bucket, yours and shared
+    for (const f of [`finance/personal/${uuid(900001)}/2027-04/dinner.jpg`, 'finance/shared/2027-04/rent.jpg']) expect(r.manifest.files.some((x: any) => x.path === f && x.status === 'exported' && x.zip_path === `files/${f}`), f).toBe(true)
   })
 
   it('2. a missing table → INCOMPLETE, named with its migration', async () => {
@@ -617,7 +642,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(47)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(60)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)

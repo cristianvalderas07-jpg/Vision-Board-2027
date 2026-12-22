@@ -49,6 +49,10 @@ Your accounts, passwords, goals and photos are **not** touched by any of this.
 
 Then do the same with **`005_grants.sql`** (fixes "permission denied for table …" on newer Supabase projects) and **`006_soundtrack_prefs.sql`** (dark mode & sound preferences per person, and Our Soundtrack 2027), then **`007_service_role_grants.sql`** (lets the Spotify Edge Function read the tables; fixes "This vision board is private." when connecting Spotify).
 
+**OURS Phase 5:** `011_finances.sql` — see “Phase 5” below (backup first, then check privacy with both accounts).
+
+**OURS Phase 4:** `010_kitchen.sql` — see “Phase 4” below.
+
 **OURS Phase 3:** `009_calendar_map.sql` + the `geo` function — see “Phase 3” below for the exact steps.
 
 **OURS Phase 2:** after making a fresh backup (Settings → Backup → download the ZIP and keep it somewhere safe), run **`008_vision_board.sql`** the same way. It only *adds* columns and two tables (see “Phase 2” below); every existing goal, memory, dream and reflection stays exactly as it is. Until it has run, the app works as before and simply hides the new goal, reset, memory and dream options.
@@ -118,7 +122,43 @@ src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
 
-## Phase 4 (OURS): Our Kitchen — recipes, meal planner, shopping list, pantry
+## Phase 5 (OURS): Our Finances — personal and shared money
+
+Migration **`011_finances.sql`** (additive, one transaction, safe to re-run). It creates 13 tables (`fin_…`), 22 shared default categories, a private Storage bucket **`finance`** for receipts, and their security rules. It changes nothing that already exists. No bank connection, no API key, no paid service.
+
+**Set-up, in this order**
+1. **Backup first:** Settings → Backup → download the ZIP and keep it somewhere safe.
+2. Push this version to GitHub (Vercel deploys it). Until step 3 the finance pages say they need the migration; everything else works as before.
+3. Supabase → **SQL Editor → New query** → paste `supabase/migrations/011_finances.sql` → **Run**.
+4. **Check privacy with both accounts** (takes 5 minutes, use made-up amounts you delete afterwards):
+   - Cristian: create a *personal* account "Test C" and a *shared* account "Test joint"; add a small expense to each.
+   - Paige, on her phone: Our Finances → Accounts must show **only** "Test joint". Transactions → Personal must be empty; Shared shows the joint expense.
+   - Paige: create a personal account "Test P". Cristian must not see it.
+   - Delete the test movements and accounts afterwards (an account can be archived; one with no movements can be deleted).
+5. Optional: Finances → ⚙ → set each person's personal base currency (shared defaults to AUD).
+
+**Privacy model** — enforced by the database, not by hiding things on screen:
+- Every account, category, movement, budget, goal, recurring item, import and scenario is either **personal** (owner only) or **shared** (both). Row-level security: `fin_visible(visibility, owner_id)`. The owner is always set by the database to the signed-in person and can't be changed.
+- A personal record can't point at the other person's records, and a shared record can't point at a personal account (checked in the database).
+- Receipts go to `finance/personal/<your id>/…` (only you can open them) or `finance/shared/…` (both).
+- A transfer from your personal account into the joint account creates two linked movements: Paige sees only the shared side ("from Cristian"), never your account.
+- Splits and settlements are between the two of you, so both of you see them — but not the payer's personal account.
+
+**How the numbers work**
+- Balances are always calculated: opening balance + movements. To match the bank, "Reconcile" adds one adjustment movement; history is never rewritten.
+- Reports count only income, expenses and refunds. **Transfers, savings contributions, adjustments and settlements are never income or spending.** A refund reduces the original expense (in its category).
+- A shared expense paid with a personal card and split: only your share counts as your spending; the rest is "owed" in Splits.
+- Currencies are never mixed. Each movement keeps its original amount and currency; totals are converted with saved rates (Frankfurter / ECB, or your own, which wins) and marked "approx.". If a rate is missing, the amount is left out and the screen says which rate is needed.
+- Recurring payments are **never** recorded automatically: due dates show as "scheduled" until you press "Mark paid" (once per date; the database refuses a duplicate). Reminders exist inside the app only — no push notifications.
+- What If is a simulator: it never creates movements or changes balances, and assumes no returns unless you type a growth %.
+- CSV import: read in the browser only (the file isn't uploaded or kept), preview with duplicate detection, nothing added until you confirm, and each import can be undone.
+
+**Links with the rest of OURS:** recurring payments as a "Scheduled payments" layer in Our Calendar (or as a real event; private if personal); "Spent here" on Our Map places; savings goals linked to Vision Board goals; "Record what we paid" on finished shopping lists in Our Kitchen (opens the editor — never records by itself); grocery budgets show the meal-plan estimate.
+
+**Backups:** the 13 tables and receipts/goal covers are exported. Because of the privacy rules, **each person's backup contains the shared finances and only their own personal finances** (marked `per_person` in the manifest). A complete financial backup therefore needs a backup from **each** of you.
+
+**Tests:** `npm test` (`tests/finance.test.ts`: balances, transfers, refunds, splits, currency, budgets, goals, recurring dates, simulator, CSV) and `supabase/tests/011_rls_test.sql` (local Postgres only: privacy between the two accounts, outsiders/anon see nothing, integrity checks).
+
 
 Migration **`010_kitchen.sql`** (additive, one transaction, safe to re-run). It creates 9 tables and the default categories, and changes nothing that already exists. No Edge Function, no API key and no new paid service.
 
@@ -343,6 +383,8 @@ On a computer, photos can be dragged straight from Finder, Explorer or the deskt
 Never put the Supabase **service_role** key or the Spotify **Client Secret** in Vercel or in the code.
 
 ## What has been tested, and what hasn't
+
+**Phase 5 (Our Finances), tested here:** migration 011 applied twice on local Postgres 16 with Supabase stubs, 50/50 RLS and integrity checks; `npm test` 142/142; a browser run of the demo with test data only (113 checks: every flow, Paige in a second window seeing only shared data, no horizontal overflow at 1366 px and 390 px in light and dark) and 8 checks of the Kitchen/Map links. **Not tested here:** the real Supabase project (the migration has not been run on it), the real Storage bucket, and Frankfurter (no internet access from the test machine — the "couldn't download a rate" path was tested, a successful download was not).
 
 **Tested here:**
 - TypeScript checks and the production build.
