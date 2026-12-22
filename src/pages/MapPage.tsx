@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Search, MapPin, Crosshair, Maximize, List, Radar, Route as RouteIcon, X, Loader2, Plus, Tags, Heart, CalendarPlus, Footprints, Car, ArrowRight } from 'lucide-react'
 import { useData } from '../store/data'
 import { PageHeader } from '../components/PageHeader'
@@ -17,7 +17,18 @@ type Tab = 'places' | 'search' | 'nearby' | 'plan'
 export default function MapPage() {
   const { db, update, missing } = useData()
   const [params, setParams] = useSearchParams()
-  const [tab, setTab] = useState<Tab>('places')
+  const navigate = useNavigate()
+  // Our Future: "add this experience's place to Our Map" opens the search here, then links the result
+  const [linkFor] = useState(() => params.get('for'))
+  const [initialQ] = useState(() => params.get('q') ?? '')
+  const linkExp = linkFor ? db.bucket_list_items.find((e) => e.id === linkFor) : null
+  const linkPlace = async (id: string) => {
+    if (!linkFor) return false
+    await update('bucket_list_items', linkFor, { place_id: id })
+    navigate(`/future/experiences/${linkFor}`)
+    return true
+  }
+  const [tab, setTab] = useState<Tab>(() => (params.get('for') ? 'search' : 'places'))
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<MapPlace | null>(null)
   const [seed, setSeed] = useState<PlaceSeed | null>(null)
@@ -139,6 +150,12 @@ export default function MapPage() {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {linkFor && (
+          <div className="mb-3 flex items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
+            <span className="min-w-0 flex-1">Choosing a place for <b>{linkExp?.title ?? 'an experience'}</b> — save it or pick one of ours.</span>
+            <Link className="chip text-xs" to={`/future/experiences/${linkFor}`}>Cancel</Link>
+          </div>
+        )}
         {place && (tab === 'nearby' || tab === 'plan') ? (
           <div className="flex items-center gap-2 rounded-md border border-line bg-card/60 px-3 py-2">
             <MapPin size={16} className="shrink-0 text-accent" />
@@ -186,7 +203,8 @@ export default function MapPage() {
             near={center}
             onPreview={(f) => (setDraft({ lat: f.lat, lng: f.lng, label: f.name }), setFly((x) => ({ n: (x?.n ?? 0) + 1, point: f, zoom: 16 })))}
             onSave={(f) => setSeed({ name: f.name, lat: f.lat, lng: f.lng, address: f.address, city: f.city, country: f.country, country_code: f.country_code, source: 'search', source_ref: f.ref, kind: f.kind })}
-            onSelectExisting={(id) => (setTab('places'), select(id))}
+            onSelectExisting={async (id) => { if (!(await linkPlace(id))) (setTab('places'), select(id)) }}
+            initialQ={initialQ}
             pinMode={pinMode}
             setPinMode={setPinMode}
           />
@@ -285,7 +303,8 @@ export default function MapPage() {
             place={editing}
             seed={seed}
             onCancel={() => (setSeed(null), setEditing(null), setDraft(null))}
-            onSaved={(id) => {
+            onSaved={async (id) => {
+              if (await linkPlace(id)) return
               setSeed(null)
               setEditing(null)
               setDraft(null)
@@ -412,9 +431,9 @@ function PlacesTab({ filtered, statuses, setStatuses, cats, setCats, q, setQ, on
   )
 }
 
-function SearchTab({ near, onPreview, onSave, onSelectExisting, pinMode, setPinMode }: { near: LatLng | null; onPreview: (f: FoundPlace) => void; onSave: (f: FoundPlace) => void; onSelectExisting: (id: string) => void; pinMode: boolean; setPinMode: (b: boolean) => void }) {
+function SearchTab({ near, onPreview, onSave, onSelectExisting, pinMode, setPinMode, initialQ = '' }: { near: LatLng | null; onPreview: (f: FoundPlace) => void; onSave: (f: FoundPlace) => void; onSelectExisting: (id: string) => void; pinMode: boolean; setPinMode: (b: boolean) => void; initialQ?: string }) {
   const { db } = useData()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(initialQ)
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState<FoundPlace[] | null>(null)
   const [demo, setDemo] = useState(false)

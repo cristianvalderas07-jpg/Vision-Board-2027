@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Shuffle, Trash2, ListPlus, Loader2, Target, CalendarDays, Check, BookHeart, ArrowRight } from 'lucide-react'
+import { Plus, Shuffle, Trash2, ListPlus, Loader2, Target, CalendarDays, Check, BookHeart, ArrowRight, Compass } from 'lucide-react'
 import { useData } from '../store/data'
+import { useFutureActions } from '../store/future'
 import { useToast } from '../store/toast'
 import { useHas008 } from '../store/goals'
 import { useObjectiveActions } from '../store/objectives'
@@ -229,7 +230,7 @@ function DreamSheet({ value, onClose }: { value: DreamItem | 'new' | null; onClo
 
 /** Status, goal and memory links for an existing dream. */
 function DreamJourney({ d, onClose }: { d: DreamItem; onClose: () => void }) {
-  const { db, update, insert, user, log, board, ownerOf } = useData()
+  const { db, update, insert, user, log, board, ownerOf, missing } = useData()
   const has008 = useHas008()
   const { createObjective } = useObjectiveActions()
   const navigate = useNavigate()
@@ -240,6 +241,9 @@ function DreamJourney({ d, onClose }: { d: DreamItem; onClose: () => void }) {
   const goal = db.objectives.find((o) => o.dream_id === d.id)
   const goalTheme = goal ? db.boards.find((b) => b.id === goal.board_id)?.theme : null
   const memory = db.memories.find((m) => m.dream_id === d.id)
+  const experience = db.bucket_list_items.find((e) => e.dream_id === d.id)
+  const futureReady = !missing.has('experience_categories')
+  const { dreamToExperience } = useFutureActions()
   const myTheme: Theme = ownerOf('blue')?.id === user?.id ? 'blue' : 'green'
 
   const setStatus = (s: DreamStatus) => {
@@ -312,6 +316,21 @@ function DreamJourney({ d, onClose }: { d: DreamItem; onClose: () => void }) {
           </div>
         )
       )}
+
+      {futureReady && (experience ? (
+        <Link to={`/future/experiences/${experience.id}`} onClick={onClose} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-soft/50">
+          <Compass size={16} className="shrink-0 text-accent" /> <span className="min-w-0 flex-1">Experience: <b className="font-medium">{experience.title}</b></span> <ArrowRight size={15} />
+        </Link>
+      ) : st !== 'completed' && (
+        <button type="button" className="chip" disabled={busy} onClick={async () => {
+          setBusy(true)
+          const e = await dreamToExperience(d.id)
+          setBusy(false)
+          if (e) (toast.show('It’s an experience now — the dream stays in the jar, linked to it.'), onClose(), navigate(`/future/experiences/${e.id}`))
+        }}>
+          <Compass size={13} /> Plan it as an experience
+        </button>
+      ))}
 
       {memory ? (
         <Link to={`/memories?memory=${memory.id}`} onClick={onClose} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-soft/50">

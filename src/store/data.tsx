@@ -69,14 +69,23 @@ interface DataApi {
   setting: <V = any>(key: string, fallback?: V) => V
   saveSetting: (key: string, value: any) => Promise<void>
   missing: Set<TableName>
+  /** Call a database function (Our Future: letter_seal, letter_set_ready, letter_unseal, server_now) */
+  rpc: <R = any>(fn: string, args?: Record<string, any>) => Promise<R>
+  /** Ask the server again for the rows of `table` whose `column` is one of `values` and replace them
+   *  locally — what the database lets this person read right now. */
+  refresh: (table: TableName, column: string, values: string[]) => Promise<void>
+  /** Put a row the server returned (e.g. from rpc) into local state */
+  putLocal: <T extends TableName>(table: T, row: Row<T>) => void
+  /** Forget rows locally (e.g. a letter's content once it's sealed and the server no longer returns it) */
+  dropLocal: (table: TableName, ids: string[]) => void
 }
 
 const Ctx = createContext<DataApi>(null as unknown as DataApi)
 export const useData = () => useContext(Ctx)
 
-const STAMPED = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_scenarios', 'fin_splits', 'fin_settlements', 'objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places', 'recipes', 'planned_meals', 'shopping_lists', 'pantry_items'])
+const STAMPED = new Set<TableName>(['rewards', 'fin_accounts', 'fin_categories', 'fin_budgets', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_scenarios', 'fin_splits', 'fin_settlements', 'objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places', 'recipes', 'planned_meals', 'shopping_lists', 'pantry_items'])
 const ADD_SOUND = new Set<string>(['objectives', 'memories', 'bucket_list_items', 'dream_jar_items', 'timeline_events', 'home_items', 'home_inspiration', 'relationship_milestones', 'shared_experiences', 'sticky_notes', 'quotes', 'bingo_cards', 'playlist_items', 'music_memories', 'music_diary_entries', 'music_collections'])
-const CREATED_BY = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'kitchen_categories', 'ingredients', 'recipes', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
+const CREATED_BY = new Set<TableName>(['rewards', 'experience_categories', 'fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'kitchen_categories', 'ingredients', 'recipes', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const toast = useToast()
@@ -405,6 +414,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [patchLocal, toast, fail],
   )
 
+  const rpc = useCallback<DataApi['rpc']>(async (fn, args) => backend.rpc(fn, args), [])
+  const refresh = useCallback<DataApi['refresh']>(
+    async (table, column, values) => {
+      if (!values.length) return
+      const rows = await backend.selectIn(table, column, values)
+      patchLocal(table, (l) => [...l.filter((r: any) => !values.includes(r[column])), ...rows])
+    },
+    [patchLocal],
+  )
+  const putLocal = useCallback<DataApi['putLocal']>(
+    (table, row) => patchLocal(table, (l) => (l.some((r: any) => r.id === (row as any).id) ? l.map((r: any) => (r.id === (row as any).id ? row : r)) : [...l, row])),
+    [patchLocal],
+  )
+
+  const dropLocal = useCallback<DataApi['dropLocal']>((table, ids) => patchLocal(table, (l) => l.filter((r: any) => !ids.includes(r.id))), [patchLocal])
+
   const upload = useCallback<DataApi['upload']>(async (file, folder) => {
     const prepared = await prepareImage(file)
     const path = imagePath(folder, prepared.blob)
@@ -489,7 +514,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const api: DataApi = {
     user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, insertMany, removeMany, updateQueued, pendingOffline, log, upload,
-    board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables,
+    board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables, rpc, refresh, putLocal, dropLocal,
   }
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

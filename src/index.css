@@ -572,3 +572,29 @@ html {
     box-shadow: none !important;
   }
 }
+
+/* ---------------------------------------------------------------- Our Future: letters */
+.envelope-flap { transform-origin: 60px 3px; transition: transform .7s cubic-bezier(.2,.7,.2,1); }
+.envelope-seal { transition: opacity .3s ease; }
+.envelope-open .envelope-flap { transform: scaleY(-1); }
+.envelope-open .envelope-seal { opacity: 0; }
+.letter-paper {
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 31px, rgb(var(--line) / .55) 31px 32px),
+    rgb(var(--card));
+  background-position: 0 14px;
+}
+.letter-rise { animation: letter-rise .9s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes letter-rise { from { opacity: 0; transform: translateY(28px) scale(.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .envelope-flap, .envelope-seal { transition: none; }
+  .letter-rise { animation: none; }
+}
+.ours-calendar .fc .experiences-layer {
+  background: rgb(125 107 179 / 0.12) !important;
+  border: 1px dashed rgb(125 107 179 / 0.7) !important;
+}
+.ours-calendar .fc .experiences-layer .fc-event-main,
+.ours-calendar .fc .experiences-layer .fc-event-title {
+  color: rgb(var(--ink)) !important;
+}

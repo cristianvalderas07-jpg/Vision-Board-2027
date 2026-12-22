@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
@@ -43,6 +43,8 @@ export default function CalendarPage() {
   const mealTimes = setting<Record<string, string>>('kitchen_meal_times', DEFAULT_MEAL_TIMES)
   // Our Finances: scheduled payments you can see (yours and shared) as a read-only layer — scheduled, not paid
   const [layerBills, setLayerBills] = useState(() => localStorage.getItem('ours-calendar-bills') !== '0')
+  // Our Future: experiences with a date but no event of their own, read-only
+  const [layerExp, setLayerExp] = useState(() => localStorage.getItem('ours-calendar-experiences') !== '0')
   const [agendaMode, setAgendaMode] = useState<'upcoming' | 'past' | 'all'>('upcoming')
   const [open, setOpen] = useState<Occurrence | null>(null)
   const [seed, setSeed] = useState<NewEventSeed | null>(null)
@@ -131,9 +133,18 @@ export default function CalendarPage() {
         }
       }
     }
+    if (layerExp && !missing.has('experience_categories')) {
+      for (const x of db.bucket_list_items) {
+        if (!x.target_date || x.archived_at || (x.event_id && db.calendar_events.some((e) => e.id === x.event_id))) continue
+        if (x.status === 'cancelled' || x.status === 'completed' || (!x.status && x.done)) continue
+        if (x.target_date < localDate(range.start) || x.target_date >= localDate(range.end)) continue
+        if (needle && !x.title.toLowerCase().includes(needle)) continue
+        list.push({ id: `exp-${x.id}`, title: `✦ ${x.title}`, start: x.target_date, allDay: true, editable: false, classNames: ['experiences-layer'], extendedProps: { experience: x.id } })
+      }
+    }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occurrences, layerTimeline, layerMeals, layerBills, db.fin_recurring, db.fin_transactions, db.calendar_events, db.timeline_events, db.planned_meals, db.recipes, mealTimes, db.calendar_categories, range, needle, me])
+  }, [occurrences, layerTimeline, layerMeals, layerBills, layerExp, db.bucket_list_items, db.fin_recurring, db.fin_transactions, db.calendar_events, db.timeline_events, db.planned_meals, db.recipes, mealTimes, db.calendar_categories, range, needle, me])
 
   // ---- interactions
   const onDates = (a: DatesSetArg) => setRange({ start: a.start, end: a.end, title: a.view.title })
@@ -141,6 +152,7 @@ export default function CalendarPage() {
     if (a.event.extendedProps.timeline) return navigate('/timeline')
     if (a.event.extendedProps.meal) return navigate(`/kitchen/plan?meal=${a.event.extendedProps.meal}`)
     if (a.event.extendedProps.bill) return navigate('/finances/recurring')
+    if (a.event.extendedProps.experience) return navigate(`/future/experiences/${a.event.extendedProps.experience}`)
     setOpen(a.event.extendedProps.occ as Occurrence)
   }
   const onDateClick = (a: DateClickArg) => {
@@ -288,6 +300,10 @@ export default function CalendarPage() {
               <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerBills} onChange={(x) => (setLayerBills(x.target.checked), localStorage.setItem('ours-calendar-bills', x.target.checked ? '1' : '0'))} />
               Show scheduled payments from Our Finances (read-only; yours and shared)
             </label>
+            <label className="flex min-h-[36px] items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerExp} onChange={(x) => (setLayerExp(x.target.checked), localStorage.setItem('ours-calendar-experiences', x.target.checked ? '1' : '0'))} />
+              Show planned experiences from Our Future (read-only; ones with their own event appear as events)
+            </label>
           </div>
         )}
 
@@ -356,6 +372,11 @@ export default function CalendarPage() {
       </div>
 
       <Sheet open={!!open || !!seed} onClose={() => (setOpen(null), setSeed(null))} theme="home" eyebrow={open ? (open.event.rrule ? 'Repeating event' : 'Event') : 'New event'} title={open ? undefined : 'Plan something'}>
+        {open && (db.bucket_list_items ?? []).filter((x) => x.event_id === open.event.id).map((x) => (
+          <Link key={x.id} to={`/future/experiences/${x.id}`} className="mb-3 flex items-center gap-2 rounded-md border border-line bg-card/70 px-3 py-2 text-sm hover:border-ink/30">
+            <span className="flex-1">Part of the experience <b className="font-medium">{x.title}</b></span> →
+          </Link>
+        ))}
         {(open || seed) && <EventEditor key={open?.id ?? 'new'} occ={open} seed={seed} onDone={() => (setOpen(null), setSeed(null))} askScope={askScope} />}
       </Sheet>
       <Sheet open={managing} onClose={() => setManaging(false)} theme="home" title="Calendar categories" eyebrow="Our Calendar" variant="dialog">

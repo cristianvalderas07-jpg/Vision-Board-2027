@@ -14,7 +14,6 @@ import BoardPage from './pages/BoardPage'
 import Timeline from './pages/Timeline'
 import MonthlyReset from './pages/MonthlyReset'
 import MemoryWall from './pages/MemoryWall'
-import BucketList from './pages/BucketList'
 import DreamJar from './pages/DreamJar'
 import Badges from './pages/Badges'
 import ActivityPage from './pages/ActivityPage'
@@ -47,6 +46,12 @@ const FinRecurring = lazy(() => import('./pages/finance/Recurring'))
 const FinSplits = lazy(() => import('./pages/finance/Splits'))
 const FinWhatIf = lazy(() => import('./pages/finance/WhatIf'))
 const FinInsights = lazy(() => import('./pages/finance/Insights'))
+const FutureOverview = lazy(() => import('./pages/future/Overview'))
+const FutureExperiences = lazy(() => import('./pages/future/Experiences'))
+const FutureExperience = lazy(() => import('./pages/future/ExperienceDetail'))
+const FutureLetters = lazy(() => import('./pages/future/Letters'))
+const FutureLetter = lazy(() => import('./pages/future/Letter'))
+const FutureRewards = lazy(() => import('./pages/future/Rewards'))
 
 const S = ({ children }: { children: React.ReactNode }) => <SoundtrackLayout>{children}</SoundtrackLayout>
 
@@ -120,7 +125,13 @@ function Gate() {
         <Route path="/finances/insights" element={<Suspense fallback={<PageLoader />}><FinInsights /></Suspense>} />
         <Route path="/monthly-reset" element={<MonthlyReset />} />
         <Route path="/memories" element={<MemoryWall />} />
-        <Route path="/bucket-list" element={<BucketList />} />
+        <Route path="/bucket-list" element={<Navigate to="/future/experiences" replace />} />
+        <Route path="/future" element={<Suspense fallback={<PageLoader />}><FutureOverview /></Suspense>} />
+        <Route path="/future/experiences" element={<Suspense fallback={<PageLoader />}><FutureExperiences /></Suspense>} />
+        <Route path="/future/experiences/:id" element={<Suspense fallback={<PageLoader />}><FutureExperience /></Suspense>} />
+        <Route path="/future/letters" element={<Suspense fallback={<PageLoader />}><FutureLetters /></Suspense>} />
+        <Route path="/future/letters/:id" element={<Suspense fallback={<PageLoader />}><FutureLetter /></Suspense>} />
+        <Route path="/future/rewards" element={<Suspense fallback={<PageLoader />}><FutureRewards /></Suspense>} />
         <Route path="/dream-jar" element={<DreamJar />} />
         <Route path="/badges" element={<Badges />} />
         <Route path="/activity" element={<ActivityPage />} />

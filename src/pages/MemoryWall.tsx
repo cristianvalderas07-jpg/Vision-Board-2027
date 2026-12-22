@@ -276,6 +276,7 @@ function MemorySheet({ id, onClose, nameOf }: { id: string | null; onClose: () =
   const m = db.memories.find((x) => x.id === id)
   const goal = m?.objective_id ? db.objectives.find((o) => o.id === m.objective_id) : null
   const dream = m?.dream_id ? db.dream_jar_items.find((d) => d.id === m.dream_id) : null
+  const experience = m?.experience_id ? (db.bucket_list_items ?? []).find((e) => e.id === m.experience_id) : null
   const goalOptions = [...db.objectives].sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || a.title.localeCompare(b.title))
   return (
     <Sheet open={!!m} onClose={onClose} theme="shared" eyebrow={m ? `Added by ${nameOf(m.created_by)}` : ''} title={m ? fmtDate(m.memory_date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''}>
@@ -338,6 +339,11 @@ function MemorySheet({ id, onClose, nameOf }: { id: string | null; onClose: () =
                 </Link>
               )}
             </div>
+          )}
+          {experience && (
+            <Link to={`/future/experiences/${experience.id}`} className="flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2.5 text-sm text-ink-soft hover:bg-soft/50">
+              <Sparkles size={16} className="shrink-0 text-accent" /> From the experience <b className="font-medium text-ink">{experience.title}</b>
+            </Link>
           )}
           {dream && (
             <Link to={`/dream-jar?dream=${dream.id}`} className="flex items-center gap-2 rounded-md border border-dashed border-line px-3 py-2.5 text-sm text-ink-soft hover:bg-soft/50">
