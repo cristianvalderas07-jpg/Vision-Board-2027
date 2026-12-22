@@ -464,6 +464,14 @@ html {
 .ours-calendar .fc .timeline-layer .fc-event-main {
   color: rgb(var(--ink-soft));
 }
+.ours-calendar .fc .bills-layer {
+  background: rgb(79 143 181 / 0.12) !important;
+  border: 1px dashed rgb(79 143 181 / 0.7) !important;
+}
+.ours-calendar .fc .bills-layer .fc-event-main,
+.ours-calendar .fc .bills-layer .fc-event-title {
+  color: rgb(var(--ink)) !important;
+}
 .ours-calendar .fc .meals-layer {
   background: rgb(208 138 60 / 0.12) !important;
   border: 1px dashed rgb(208 138 60 / 0.7) !important;
@@ -541,4 +549,26 @@ html {
   background: rgb(var(--card));
   color: rgb(var(--ink));
   border-color: rgb(var(--line));
+}
+
+/* Our Finances → Insights: Print / PDF (light page, no app chrome) */
+@media print {
+  body:has(.fin-report) {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  body:has(.fin-report) header,
+  body:has(.fin-report) nav,
+  body:has(.fin-report) aside,
+  body:has(.fin-report) [aria-label='Add a movement'],
+  body:has(.fin-report) .print\:hidden {
+    display: none !important;
+  }
+  body:has(.fin-report) .fin-report {
+    padding: 12mm !important;
+  }
+  body:has(.fin-report) section {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
 }

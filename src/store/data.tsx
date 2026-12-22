@@ -52,6 +52,10 @@ interface DataApi {
   removeWithUndo: <T extends TableName>(table: T, row: Row<T>, opts?: { label?: string; message?: string; children?: { table: TableName; rows: any[] }[]; files?: string[] }) => Promise<void>
   /** delete rows without an undo toast (for rows an edit replaces) */
   removeSilently: (table: TableName, ids: string[]) => Promise<void>
+  /** Several rows in one statement (all or nothing): the two legs of a transfer */
+  insertMany: <T extends TableName>(table: T, rows: Partial<Row<T>>[]) => Promise<Row<T>[] | null>
+  /** Several rows deleted in one statement */
+  removeMany: (table: TableName, ids: string[]) => Promise<boolean>
   /** Like update, but if there's no connection the change is kept on this phone and sent later. */
   updateQueued: <T extends TableName>(table: T, id: string, patch: Partial<Row<T>>) => Promise<void>
   /** changes waiting for a connection */
@@ -70,9 +74,9 @@ interface DataApi {
 const Ctx = createContext<DataApi>(null as unknown as DataApi)
 export const useData = () => useContext(Ctx)
 
-const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places', 'recipes', 'planned_meals', 'shopping_lists', 'pantry_items'])
+const STAMPED = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_scenarios', 'fin_splits', 'fin_settlements', 'objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places', 'recipes', 'planned_meals', 'shopping_lists', 'pantry_items'])
 const ADD_SOUND = new Set<string>(['objectives', 'memories', 'bucket_list_items', 'dream_jar_items', 'timeline_events', 'home_items', 'home_inspiration', 'relationship_milestones', 'shared_experiences', 'sticky_notes', 'quotes', 'bingo_cards', 'playlist_items', 'music_memories', 'music_diary_entries', 'music_collections'])
-const CREATED_BY = new Set<TableName>(['kitchen_categories', 'ingredients', 'recipes', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
+const CREATED_BY = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'kitchen_categories', 'ingredients', 'recipes', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const toast = useToast()
@@ -228,6 +232,49 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     },
     [user, patchLocal, fail],
+  )
+
+  const insertMany = useCallback<DataApi['insertMany']>(
+    async (table, rows) => {
+      const now = new Date().toISOString()
+      const full: any[] = rows.map((row) => {
+        const f: any = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row }
+        if (user) {
+          if (CREATED_BY.has(table) && !f.created_by) f.created_by = user.id
+          if (STAMPED.has(table)) f.updated_by = user.id
+        }
+        return f
+      })
+      const ids = new Set(full.map((f) => f.id))
+      patchLocal(table, (l) => [...l, ...full])
+      try {
+        const saved = await backend.insertMany(table, full)
+        const byId = new Map(saved.map((x: any) => [x.id, x]))
+        patchLocal(table, (l) => l.map((r) => (ids.has(r.id) ? byId.get(r.id) ?? r : r)))
+        return saved
+      } catch (e) {
+        patchLocal(table, (l) => l.filter((r) => !ids.has(r.id)))
+        fail(e)
+        return null
+      }
+    },
+    [user, patchLocal, fail],
+  )
+  const removeMany = useCallback<DataApi['removeMany']>(
+    async (table, ids) => {
+      if (!ids.length) return true
+      const before = (dbRef.current[table] as any[]).filter((r) => ids.includes(r.id))
+      patchLocal(table, (l) => l.filter((r) => !ids.includes(r.id)))
+      try {
+        await backend.removeMany(table, ids)
+        return true
+      } catch (e) {
+        patchLocal(table, (l) => [...l, ...before])
+        fail(e)
+        return false
+      }
+    },
+    [patchLocal, fail],
   )
 
   const update = useCallback<DataApi['update']>(
@@ -441,7 +488,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   )
 
   const api: DataApi = {
-    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, updateQueued, pendingOffline, log, upload,
+    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, insertMany, removeMany, updateQueued, pendingOffline, log, upload,
     board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables,
   }
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>

@@ -38,6 +38,15 @@ const PlannerPage = lazy(() => import('./pages/kitchen/Planner'))
 const ShoppingPage = lazy(() => import('./pages/kitchen/Shopping'))
 const PantryPage = lazy(() => import('./pages/kitchen/Pantry'))
 const InsightsPage = lazy(() => import('./pages/kitchen/Insights'))
+const FinOverview = lazy(() => import('./pages/finance/Overview'))
+const FinTransactions = lazy(() => import('./pages/finance/Transactions'))
+const FinAccounts = lazy(() => import('./pages/finance/Accounts'))
+const FinBudgets = lazy(() => import('./pages/finance/Budgets'))
+const FinSavings = lazy(() => import('./pages/finance/Savings'))
+const FinRecurring = lazy(() => import('./pages/finance/Recurring'))
+const FinSplits = lazy(() => import('./pages/finance/Splits'))
+const FinWhatIf = lazy(() => import('./pages/finance/WhatIf'))
+const FinInsights = lazy(() => import('./pages/finance/Insights'))
 
 const S = ({ children }: { children: React.ReactNode }) => <SoundtrackLayout>{children}</SoundtrackLayout>
 
@@ -100,6 +109,15 @@ function Gate() {
         <Route path="/kitchen/shopping" element={<Suspense fallback={<PageLoader />}><ShoppingPage /></Suspense>} />
         <Route path="/kitchen/pantry" element={<Suspense fallback={<PageLoader />}><PantryPage /></Suspense>} />
         <Route path="/kitchen/insights" element={<Suspense fallback={<PageLoader />}><InsightsPage /></Suspense>} />
+        <Route path="/finances" element={<Suspense fallback={<PageLoader />}><FinOverview /></Suspense>} />
+        <Route path="/finances/transactions" element={<Suspense fallback={<PageLoader />}><FinTransactions /></Suspense>} />
+        <Route path="/finances/accounts" element={<Suspense fallback={<PageLoader />}><FinAccounts /></Suspense>} />
+        <Route path="/finances/budgets" element={<Suspense fallback={<PageLoader />}><FinBudgets /></Suspense>} />
+        <Route path="/finances/savings" element={<Suspense fallback={<PageLoader />}><FinSavings /></Suspense>} />
+        <Route path="/finances/recurring" element={<Suspense fallback={<PageLoader />}><FinRecurring /></Suspense>} />
+        <Route path="/finances/splits" element={<Suspense fallback={<PageLoader />}><FinSplits /></Suspense>} />
+        <Route path="/finances/what-if" element={<Suspense fallback={<PageLoader />}><FinWhatIf /></Suspense>} />
+        <Route path="/finances/insights" element={<Suspense fallback={<PageLoader />}><FinInsights /></Suspense>} />
         <Route path="/monthly-reset" element={<MonthlyReset />} />
         <Route path="/memories" element={<MemoryWall />} />
         <Route path="/bucket-list" element={<BucketList />} />
