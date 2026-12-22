@@ -33,6 +33,11 @@ import DiaryPage from './pages/soundtrack/Diary'
 // the calendar and the map are big; they load only when opened
 const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 const MapPage = lazy(() => import('./pages/MapPage'))
+const RecipesPage = lazy(() => import('./pages/kitchen/Recipes'))
+const PlannerPage = lazy(() => import('./pages/kitchen/Planner'))
+const ShoppingPage = lazy(() => import('./pages/kitchen/Shopping'))
+const PantryPage = lazy(() => import('./pages/kitchen/Pantry'))
+const InsightsPage = lazy(() => import('./pages/kitchen/Insights'))
 
 const S = ({ children }: { children: React.ReactNode }) => <SoundtrackLayout>{children}</SoundtrackLayout>
 
@@ -88,6 +93,13 @@ function Gate() {
         <Route path="/timeline" element={<Timeline />} />
         <Route path="/calendar" element={<Suspense fallback={<PageLoader />}><CalendarPage /></Suspense>} />
         <Route path="/map" element={<Suspense fallback={<PageLoader />}><MapPage /></Suspense>} />
+        <Route path="/kitchen" element={<Navigate to="/kitchen/plan" replace />} />
+        <Route path="/kitchen/recipes" element={<Suspense fallback={<PageLoader />}><RecipesPage /></Suspense>} />
+        <Route path="/kitchen/recipes/:id" element={<Suspense fallback={<PageLoader />}><RecipesPage /></Suspense>} />
+        <Route path="/kitchen/plan" element={<Suspense fallback={<PageLoader />}><PlannerPage /></Suspense>} />
+        <Route path="/kitchen/shopping" element={<Suspense fallback={<PageLoader />}><ShoppingPage /></Suspense>} />
+        <Route path="/kitchen/pantry" element={<Suspense fallback={<PageLoader />}><PantryPage /></Suspense>} />
+        <Route path="/kitchen/insights" element={<Suspense fallback={<PageLoader />}><InsightsPage /></Suspense>} />
         <Route path="/monthly-reset" element={<MonthlyReset />} />
         <Route path="/memories" element={<MemoryWall />} />
         <Route path="/bucket-list" element={<BucketList />} />

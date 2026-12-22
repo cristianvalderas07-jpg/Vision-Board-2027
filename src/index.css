@@ -464,6 +464,15 @@ html {
 .ours-calendar .fc .timeline-layer .fc-event-main {
   color: rgb(var(--ink-soft));
 }
+.ours-calendar .fc .meals-layer {
+  background: rgb(208 138 60 / 0.12) !important;
+  border: 1px dashed rgb(208 138 60 / 0.7) !important;
+}
+.ours-calendar .fc .meals-layer .fc-event-main,
+.ours-calendar .fc .meals-layer .fc-event-title,
+.ours-calendar .fc .meals-layer .fc-event-time {
+  color: rgb(var(--ink)) !important;
+}
 .ours-calendar .fc .fc-more-link {
   color: rgb(var(--accent));
   font-weight: 600;

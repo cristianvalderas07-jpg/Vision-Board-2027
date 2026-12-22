@@ -34,6 +34,7 @@ export function PlaceDetail({
   // events linked to this place (only those this person may see)
   const linkedEventIds = new Set(db.calendar_event_places.filter((l) => l.place_id === place.id).map((l) => l.event_id))
   const linkedEvents = db.calendar_events.filter((e) => linkedEventIds.has(e.id) && canSeeEvent(e, me))
+  const mealsHere = (db.planned_meals ?? []).filter((m) => m.place_id === place.id).sort((a, b) => b.meal_date.localeCompare(a.meal_date))
   const now = new Date()
   const occ = useMemo(() => expandEvents(linkedEvents, db.calendar_event_exceptions, new Date(now.getTime() - 400 * 86400e3), new Date(now.getTime() + 400 * 86400e3)), [linkedEvents, db.calendar_event_exceptions]) // eslint-disable-line react-hooks/exhaustive-deps
   const upcoming = occ.filter((o) => o.end >= now).slice(0, 5)
@@ -147,6 +148,24 @@ export function PlaceDetail({
                 <Link className="flex justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-soft/50" to={`/calendar?event=${o.event.id}&key=${encodeURIComponent(o.key)}`}>
                   <span className="truncate">{o.title}</span>
                   <span className={cx('shrink-0 text-xs', o.end < now ? 'text-ink-soft' : 'text-accent')}>{fmtDate(o.allDay ? o.startDate! : localDate(o.start), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {mealsHere.length > 0 && (
+        <section aria-labelledby={`meals-${place.id}`}>
+          <h3 id={`meals-${place.id}`} className="label">
+            Meals planned here
+          </h3>
+          <ul className="space-y-1">
+            {mealsHere.map((m) => (
+              <li key={m.id}>
+                <Link className="flex justify-between gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-soft/50" to={`/kitchen/plan?meal=${m.id}`}>
+                  <span className="truncate">{m.title || 'Eating out'} · {m.slot}</span>
+                  <span className="shrink-0 text-xs text-ink-soft">{fmtDate(m.meal_date, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 </Link>
               </li>
             ))}

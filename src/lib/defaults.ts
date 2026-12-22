@@ -23,3 +23,29 @@ export const DEFAULT_PLACE_CATEGORIES: { name: string; color: string; icon: stri
   { name: 'Travel & Getaways', color: '#3f86c2', icon: 'plane' },
   { name: 'Other', color: '#7c8aa5', icon: 'map-pin' },
 ]
+
+// Our Kitchen — the same lists migration 010 inserts (kept in step by hand).
+export const DEFAULT_RECIPE_CATEGORIES: { name: string; color: string; icon: string }[] = [
+  { name: 'Breakfast', color: '#d9a441', icon: 'sunrise' },
+  { name: 'Lunch', color: '#7aa65a', icon: 'sandwich' },
+  { name: 'Dinner', color: '#c0603c', icon: 'utensils' },
+  { name: 'Snacks', color: '#b9873a', icon: 'cookie' },
+  { name: 'Desserts', color: '#c2607e', icon: 'cake-slice' },
+  { name: 'Drinks', color: '#4f8fb5', icon: 'cup-soda' },
+  { name: 'Meal Prep', color: '#6b7fa8', icon: 'boxes' },
+  { name: 'Quick Meals', color: '#d08a3c', icon: 'timer' },
+  { name: 'Healthy Meals', color: '#4f9a6a', icon: 'leaf' },
+  { name: 'Special Occasions', color: '#8a5fb0', icon: 'party-popper' },
+]
+export const DEFAULT_SHOP_CATEGORIES: { name: string; color: string; icon: string }[] = [
+  { name: 'Fruit & Vegetables', color: '#5e9e5a', icon: 'carrot' },
+  { name: 'Meat & Fish', color: '#c0603c', icon: 'fish' },
+  { name: 'Dairy & Eggs', color: '#d9b441', icon: 'egg' },
+  { name: 'Bakery', color: '#b9873a', icon: 'croissant' },
+  { name: 'Pasta, Rice & Grains', color: '#c99a2e', icon: 'wheat' },
+  { name: 'Frozen', color: '#4f8fb5', icon: 'snowflake' },
+  { name: 'Drinks', color: '#3f9c9c', icon: 'cup-soda' },
+  { name: 'Snacks', color: '#c2607e', icon: 'cookie' },
+  { name: 'Cleaning & Household', color: '#7d6bb3', icon: 'spray-can' },
+  { name: 'Other', color: '#7c8aa5', icon: 'shopping-basket' },
+]

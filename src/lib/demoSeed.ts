@@ -1,6 +1,7 @@
 import { DEFAULT_CALENDAR_CATEGORIES, DEFAULT_PLACE_CATEGORIES } from './defaults'
 import type { DB, Objective, Theme } from './types'
 import { TABLES } from './types'
+import { seedKitchenDemo } from './kitchenDemo'
 
 // Demo data used only when Supabase isn't configured yet.
 export const DEMO_PROFILES = [
@@ -168,6 +169,11 @@ export function upgradeDemoDB(db: DB): boolean {
   }
   if (!db.map_place_categories.length) {
     DEFAULT_PLACE_CATEGORIES.forEach((c, i) => db.map_place_categories.push({ id: uid(), ...c, position: i + 1, hidden: false, created_by: null, created_at: t, updated_at: t }))
+    changed = true
+  }
+  // Phase 4: kitchen categories plus a small sample kitchen (demo only)
+  if (!db.kitchen_categories.length) {
+    seedKitchenDemo(db)
     changed = true
   }
   for (const p of db.profiles) if (p.theme === 'blue' && p.display_name !== 'Cristian') ((p.display_name = 'Cristian'), (changed = true))

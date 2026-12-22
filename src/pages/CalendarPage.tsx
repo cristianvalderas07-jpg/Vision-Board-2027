@@ -15,6 +15,7 @@ import { EventEditor, localDate, localTime, type NewEventSeed } from '../compone
 import { CategoryManager } from '../components/calendar/CategoryManager'
 import { canEditEvent, canSeeEvent, expandEvents, addDays, type Occurrence } from '../lib/calendar'
 import { cx } from '../lib/utils'
+import { mealTitle, DEFAULT_MEAL_TIMES } from '../store/kitchen'
 import type { EventOwner } from '../lib/types'
 
 type View = 'month' | 'week' | 'day' | 'agenda'
@@ -22,7 +23,7 @@ const FC_VIEW: Record<Exclude<View, 'agenda'>, string> = { month: 'dayGridMonth'
 const VIEW_KEY = 'ours-calendar-view'
 
 export default function CalendarPage() {
-  const { db, ownerOf, missing } = useData()
+  const { db, ownerOf, missing, setting } = useData()
   const me = useMyTheme()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -36,6 +37,9 @@ export default function CalendarPage() {
   const [cats, setCats] = useState<string[] | null>(null) // null = all
   const [showFilters, setShowFilters] = useState(false)
   const [layerTimeline, setLayerTimeline] = useState(() => localStorage.getItem('ours-calendar-timeline') === '1')
+  // Our Kitchen: planned meals as a read-only layer (on unless turned off); meals with their own event aren't repeated
+  const [layerMeals, setLayerMeals] = useState(() => localStorage.getItem('ours-calendar-meals') !== '0')
+  const mealTimes = setting<Record<string, string>>('kitchen_meal_times', DEFAULT_MEAL_TIMES)
   const [agendaMode, setAgendaMode] = useState<'upcoming' | 'past' | 'all'>('upcoming')
   const [open, setOpen] = useState<Occurrence | null>(null)
   const [seed, setSeed] = useState<NewEventSeed | null>(null)
@@ -100,14 +104,27 @@ export default function CalendarPage() {
       for (const t of db.timeline_events)
         if (t.event_date >= localDate(range.start) && t.event_date < localDate(range.end) && (!needle || t.title.toLowerCase().includes(needle)))
           list.push({ id: `timeline-${t.id}`, title: `◇ ${t.title}`, start: t.event_date, allDay: true, editable: false, classNames: ['timeline-layer'], extendedProps: { timeline: true } })
+    if (layerMeals && !missing.has('planned_meals')) {
+      const recipes = new Map(db.recipes.map((r) => [r.id, r]))
+      for (const m of db.planned_meals) {
+        if (m.calendar_event_id && db.calendar_events.some((e) => e.id === m.calendar_event_id)) continue
+        if (m.meal_date < localDate(range.start) || m.meal_date >= localDate(range.end) || m.status === 'skipped') continue
+        const title = mealTitle(m, recipes)
+        if (needle && !title.toLowerCase().includes(needle)) continue
+        const t = mealTimes?.[m.slot] ?? DEFAULT_MEAL_TIMES[m.slot]
+        const start = new Date(`${m.meal_date}T${t}:00`)
+        list.push({ id: `meal-${m.id}`, title: `🍽 ${title}`, start, end: new Date(start.getTime() + 45 * 60e3), allDay: false, editable: false, classNames: ['meals-layer'], extendedProps: { meal: m.id } })
+      }
+    }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occurrences, layerTimeline, db.timeline_events, db.calendar_categories, range, needle, me])
+  }, [occurrences, layerTimeline, layerMeals, db.timeline_events, db.planned_meals, db.recipes, mealTimes, db.calendar_categories, range, needle, me])
 
   // ---- interactions
   const onDates = (a: DatesSetArg) => setRange({ start: a.start, end: a.end, title: a.view.title })
   const onEventClick = (a: EventClickArg) => {
     if (a.event.extendedProps.timeline) return navigate('/timeline')
+    if (a.event.extendedProps.meal) return navigate(`/kitchen/plan?meal=${a.event.extendedProps.meal}`)
     setOpen(a.event.extendedProps.occ as Occurrence)
   }
   const onDateClick = (a: DateClickArg) => {
@@ -246,6 +263,10 @@ export default function CalendarPage() {
             <label className="flex min-h-[36px] items-center gap-2 text-sm">
               <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerTimeline} onChange={(x) => (setLayerTimeline(x.target.checked), localStorage.setItem('ours-calendar-timeline', x.target.checked ? '1' : '0'))} />
               Show Timeline dates (read-only)
+            </label>
+            <label className="flex min-h-[36px] items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerMeals} onChange={(x) => (setLayerMeals(x.target.checked), localStorage.setItem('ours-calendar-meals', x.target.checked ? '1' : '0'))} />
+              Show planned meals from Our Kitchen (read-only)
             </label>
           </div>
         )}

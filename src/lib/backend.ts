@@ -49,9 +49,13 @@ const ORDER: Partial<Record<TableName, string>> = {
   map_place_categories: 'position',
   calendar_event_places: 'position',
   map_place_visits: 'visited_on',
+  kitchen_categories: 'position',
+  recipe_ingredients: 'position',
+  planned_meals: 'meal_date',
+  shopping_items: 'position',
 }
 
-const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits'])
+const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits', 'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements'])
 /** Tables the database doesn't have yet (a migration such as 004 or 008 not run) */
 export const missingTables = new Set<TableName>()
 
@@ -91,11 +95,23 @@ class SupabaseBackend implements Backend {
   async fetchAll() {
     const entries = await Promise.all(
       TABLES.map(async (t) => {
-        let q = this.sb.from(t).select('*')
-        if (t === 'activity_log') q = q.order('created_at', { ascending: false }).limit(300)
-        else if (ORDER[t]) q = q.order(ORDER[t]!, { ascending: true })
-        else q = q.order('created_at', { ascending: true })
-        const { data, error } = await q
+        // Supabase answers at most 1,000 rows per request (the API's max-rows setting), so anything bigger
+        // is read in pages; the id is a tie-breaker so the pages never overlap or skip a row.
+        const PAGE = 1000
+        const rows: any[] = []
+        let error: any = null
+        for (let from = 0; ; from += PAGE) {
+          let q = this.sb.from(t).select('*')
+          if (t === 'activity_log') q = q.order('created_at', { ascending: false }).order('id', { ascending: true })
+          else if (ORDER[t]) q = q.order(ORDER[t]!, { ascending: true }).order('id', { ascending: true })
+          else q = q.order('created_at', { ascending: true }).order('id', { ascending: true })
+          const end = t === 'activity_log' ? Math.min(from + PAGE, 300) - 1 : from + PAGE - 1
+          const r = await q.range(from, end)
+          if (r.error) { error = r.error; break }
+          rows.push(...(r.data ?? []))
+          if ((r.data?.length ?? 0) < end - from + 1 || (t === 'activity_log' && rows.length >= 300)) break
+        }
+        const data = rows
         if (error) {
           // Phase-2 tables don't exist until migration 004 has been run:
           // keep the app working and tell the UI instead of failing to load.
@@ -310,6 +326,31 @@ class DemoBackend implements Backend {
     }
     if (table === 'calendar_categories') db.calendar_events.forEach((e) => e.category_id === id && (e.category_id = null))
     if (table === 'map_place_categories') db.map_places.forEach((p) => p.category_id === id && (p.category_id = null))
+    // Our Kitchen (migration 010)
+    if (table === 'recipes') {
+      db.recipe_ingredients = db.recipe_ingredients.filter((r) => r.recipe_id !== id)
+      db.planned_meals.forEach((m) => m.recipe_id === id && (m.recipe_id = null))
+    }
+    if (table === 'ingredients') {
+      db.recipe_ingredients.forEach((r) => r.ingredient_id === id && (r.ingredient_id = null))
+      db.shopping_items.forEach((r) => r.ingredient_id === id && (r.ingredient_id = null))
+      db.pantry_items.forEach((r) => r.ingredient_id === id && (r.ingredient_id = null))
+      db.pantry_movements.forEach((r) => r.ingredient_id === id && (r.ingredient_id = null))
+    }
+    if (table === 'kitchen_categories') {
+      db.ingredients.forEach((r) => r.shop_category_id === id && (r.shop_category_id = null))
+      db.shopping_items.forEach((r) => r.category_id === id && (r.category_id = null))
+      db.pantry_items.forEach((r) => r.category_id === id && (r.category_id = null))
+    }
+    if (table === 'shopping_lists') db.shopping_items = db.shopping_items.filter((r) => r.list_id !== id)
+    if (table === 'shopping_items') db.pantry_movements.forEach((r) => r.shopping_item_id === id && (r.shopping_item_id = null))
+    if (table === 'pantry_items') {
+      db.shopping_items.forEach((r) => r.pantry_item_id === id && (r.pantry_item_id = null))
+      db.pantry_movements.forEach((r) => r.pantry_item_id === id && (r.pantry_item_id = null))
+    }
+    if (table === 'planned_meals') db.pantry_movements.forEach((r) => r.meal_id === id && (r.meal_id = null))
+    if (table === 'calendar_events') db.planned_meals.forEach((m) => m.calendar_event_id === id && (m.calendar_event_id = null))
+    if (table === 'map_places') db.planned_meals.forEach((m) => m.place_id === id && (m.place_id = null))
     if (table === 'dream_jar_items') {
       db.objectives.forEach((o) => o.dream_id === id && (o.dream_id = null))
       db.memories.forEach((m) => m.dream_id === id && (m.dream_id = null))

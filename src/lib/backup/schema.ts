@@ -54,7 +54,7 @@ export const PER_PERSON: Record<string, string> = {
 /** Tables that are never legitimately empty in a working installation. */
 export const MUST_HAVE_ROWS = ['profiles', 'boards']
 
-/** Foreign keys between app tables (from migrations 001–009), for the integrity report. */
+/** Foreign keys between app tables (from migrations 001–010), for the integrity report. */
 export const RELATIONS: { table: string; column: string; parent: string; array?: boolean; enforced: boolean }[] = [
   { table: 'categories', column: 'board_id', parent: 'boards', enforced: true },
   { table: 'objectives', column: 'board_id', parent: 'boards', enforced: true },
@@ -89,12 +89,30 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'map_places', column: 'category_id', parent: 'map_place_categories', enforced: true },
   { table: 'map_place_visits', column: 'place_id', parent: 'map_places', enforced: true },
   { table: 'map_place_visits', column: 'event_id', parent: 'calendar_events', enforced: true },
+  // 010 (Our Kitchen)
+  { table: 'ingredients', column: 'shop_category_id', parent: 'kitchen_categories', enforced: true },
+  { table: 'recipes', column: 'category_ids', parent: 'kitchen_categories', array: true, enforced: false },
+  { table: 'recipe_ingredients', column: 'recipe_id', parent: 'recipes', enforced: true },
+  { table: 'recipe_ingredients', column: 'ingredient_id', parent: 'ingredients', enforced: true },
+  { table: 'planned_meals', column: 'recipe_id', parent: 'recipes', enforced: true },
+  { table: 'planned_meals', column: 'place_id', parent: 'map_places', enforced: true },
+  { table: 'planned_meals', column: 'calendar_event_id', parent: 'calendar_events', enforced: true },
+  { table: 'pantry_items', column: 'ingredient_id', parent: 'ingredients', enforced: true },
+  { table: 'pantry_items', column: 'category_id', parent: 'kitchen_categories', enforced: true },
+  { table: 'shopping_items', column: 'list_id', parent: 'shopping_lists', enforced: true },
+  { table: 'shopping_items', column: 'ingredient_id', parent: 'ingredients', enforced: true },
+  { table: 'shopping_items', column: 'category_id', parent: 'kitchen_categories', enforced: true },
+  { table: 'shopping_items', column: 'pantry_item_id', parent: 'pantry_items', enforced: true },
+  { table: 'pantry_movements', column: 'pantry_item_id', parent: 'pantry_items', enforced: true },
+  { table: 'pantry_movements', column: 'ingredient_id', parent: 'ingredients', enforced: true },
+  { table: 'pantry_movements', column: 'meal_id', parent: 'planned_meals', enforced: true },
+  { table: 'pantry_movements', column: 'shopping_item_id', parent: 'shopping_items', enforced: true },
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
 export const PERSON_COLUMNS = [
   'created_by', 'updated_by', 'completed_by', 'done_by', 'unlocked_by', 'actor_id',
-  'selected_by', 'added_by', 'spotify_synced_by', 'picked_by',
+  'selected_by', 'added_by', 'spotify_synced_by', 'picked_by', 'purchased_by', 'deducted_by',
 ]
 
 /** Columns that hold paths of files in the `vision` Storage bucket. */
@@ -105,6 +123,8 @@ export const FILE_COLUMNS: { table: string; column: string; array?: boolean; whe
   { table: 'boards', column: 'cover_path' },
   { table: 'dream_jar_items', column: 'image_path' },
   { table: 'map_places', column: 'photo_path' },
+  { table: 'recipes', column: 'cover_path' },
+  { table: 'recipes', column: 'photo_paths', array: true },
   { table: 'home_items', column: 'image_path' },
   { table: 'music_tracks', column: 'artwork_path' },
   { table: 'timeline_events', column: 'image_paths', array: true },
@@ -124,5 +144,6 @@ export const RESTORE_ORDER = [
   'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month',
   'albums_of_the_month', 'music_memories', 'music_diary_entries',
   'calendar_categories', 'map_place_categories', 'map_places', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_visits',
+  'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
   'activity_log',
 ]

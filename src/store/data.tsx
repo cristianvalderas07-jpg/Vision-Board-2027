@@ -8,6 +8,32 @@ import { primeUrl } from './imageUrls'
 import { useToast } from './toast'
 import { play } from '../lib/sound'
 
+// ------------------------------------------------------------------ offline queue (shopping ticks)
+const QKEY = 'ours-offline-queue'
+type Queued = { table: TableName; id: string; patch: Record<string, any> }
+const readQ = (): Queued[] => {
+  try {
+    return JSON.parse(localStorage.getItem(QKEY) || '[]')
+  } catch {
+    return []
+  }
+}
+const writeQ = (q: Queued[]) => {
+  try {
+    if (q.length) localStorage.setItem(QKEY, JSON.stringify(q))
+    else localStorage.removeItem(QKEY)
+  } catch {}
+}
+const isNetworkError = (e: any) => (typeof navigator !== 'undefined' && navigator.onLine === false) || /failed to fetch|network|load failed|fetch failed|timeout|ERR_INTERNET/i.test(`${e?.name ?? ''} ${e?.message ?? ''}`)
+/** keeps not-yet-sent changes visible after a reload */
+const applyQueued = (db: DB): DB => {
+  const q = readQ()
+  if (!q.length) return db
+  const out: any = { ...db }
+  for (const c of q) out[c.table] = (out[c.table] as any[]).map((r: any) => (r.id === c.id ? { ...r, ...c.patch } : r))
+  return out
+}
+
 const emptyDB = (): DB => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as DB
 
 type Row<T extends TableName> = Tables[T]
@@ -26,6 +52,10 @@ interface DataApi {
   removeWithUndo: <T extends TableName>(table: T, row: Row<T>, opts?: { label?: string; message?: string; children?: { table: TableName; rows: any[] }[]; files?: string[] }) => Promise<void>
   /** delete rows without an undo toast (for rows an edit replaces) */
   removeSilently: (table: TableName, ids: string[]) => Promise<void>
+  /** Like update, but if there's no connection the change is kept on this phone and sent later. */
+  updateQueued: <T extends TableName>(table: T, id: string, patch: Partial<Row<T>>) => Promise<void>
+  /** changes waiting for a connection */
+  pendingOffline: number
   log: (verb: string, entity_type: string, summary: string, entity_id?: string | null, scope?: string | null) => void
   upload: (file: File, folder: string) => Promise<{ path: string; width: number; height: number }>
   board: (theme: Theme) => Board | undefined
@@ -40,9 +70,9 @@ interface DataApi {
 const Ctx = createContext<DataApi>(null as unknown as DataApi)
 export const useData = () => useContext(Ctx)
 
-const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places'])
+const STAMPED = new Set<TableName>(['objectives', 'timeline_events', 'monthly_reflections', 'app_settings', 'home_items', 'relationship_milestones', 'calendar_events', 'calendar_event_exceptions', 'map_places', 'recipes', 'planned_meals', 'shopping_lists', 'pantry_items'])
 const ADD_SOUND = new Set<string>(['objectives', 'memories', 'bucket_list_items', 'dream_jar_items', 'timeline_events', 'home_items', 'home_inspiration', 'relationship_milestones', 'shared_experiences', 'sticky_notes', 'quotes', 'bingo_cards', 'playlist_items', 'music_memories', 'music_diary_entries', 'music_collections'])
-const CREATED_BY = new Set<TableName>(['calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
+const CREATED_BY = new Set<TableName>(['kitchen_categories', 'ingredients', 'recipes', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'map_place_categories', 'map_places', 'map_place_visits', 'categories', 'objectives', 'objective_images', 'timeline_events', 'memories', 'bucket_list_items', 'dream_jar_items', 'quotes', 'bingo_cards', 'sticky_notes', 'home_inspiration', 'home_items', 'shared_experiences', 'relationship_milestones'])
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const toast = useToast()
@@ -68,7 +98,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       const data = await backend.fetchAll()
-      setDb(data)
+      setDb(applyQueued(data))
       setLoadError(null)
     } catch (e: any) {
       setLoadError(e?.message ?? String(e))
@@ -121,6 +151,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
           out.map_place_visits = prev.map_place_visits.filter((x) => x.place_id !== old?.id)
           out.calendar_event_places = prev.calendar_event_places.map((x) => (x.place_id === old?.id ? { ...x, place_id: null } : x))
         }
+        if (event === 'DELETE' && table === 'recipes') {
+          out.recipe_ingredients = prev.recipe_ingredients.filter((x) => x.recipe_id !== old?.id)
+          out.planned_meals = prev.planned_meals.map((m) => (m.recipe_id === old?.id ? { ...m, recipe_id: null } : m))
+        }
+        if (event === 'DELETE' && table === 'shopping_lists') out.shopping_items = prev.shopping_items.filter((x) => x.list_id !== old?.id)
+        if (event === 'DELETE' && table === 'calendar_events') out.planned_meals = (out.planned_meals ?? prev.planned_meals).map((m: any) => (m.calendar_event_id === old?.id ? { ...m, calendar_event_id: null } : m))
+        if (event === 'DELETE' && table === 'map_places') out.planned_meals = prev.planned_meals.map((m) => (m.place_id === old?.id ? { ...m, place_id: null } : m))
         if (event === 'DELETE' && table === 'bingo_cards') out.bingo_card_items = prev.bingo_card_items.filter((im) => im.card_id !== old?.id)
         return out
       })
@@ -140,7 +177,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       reload()
       if (!liveRef.current || Date.now() - hiddenAt > 60_000) setSubKey((k) => k + 1)
     }
-    const onOnline = () => {
+    const onOnline = async () => {
+      await flushRef.current()
       reload()
       setSubKey((k) => k + 1)
     }
@@ -219,6 +257,59 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     },
     [patchLocal, fail],
+  )
+
+  const [pendingOffline, setPending] = useState(() => readQ().length)
+  const flushing = useRef(false)
+  const flush = useCallback(async () => {
+    if (flushing.current) return
+    flushing.current = true
+    try {
+      let q = readQ()
+      while (q.length) {
+        const c = q[0]
+        try {
+          await backend.update(c.table, c.id, c.patch as any)
+        } catch (e) {
+          if (isNetworkError(e)) break
+          console.error(e) // the row may have been deleted meanwhile: drop this change
+        }
+        q = readQ().slice(1)
+        writeQ(q)
+        setPending(q.length)
+      }
+    } finally {
+      flushing.current = false
+    }
+  }, [])
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  useEffect(() => {
+    if (user && readQ().length && navigator.onLine !== false) flush().then(() => reload())
+  }, [user, flush, reload])
+
+  const updateQueued = useCallback<DataApi['updateQueued']>(
+    async (table, id, patch) => {
+      const p: any = { ...patch }
+      if (user && STAMPED.has(table)) p.updated_by = user.id
+      patchLocal(table, (l) => l.map((r) => (r.id === id ? { ...r, ...p } : r)))
+      const enqueue = () => {
+        const q = readQ()
+        const same = q.find((c) => c.table === table && c.id === id)
+        if (same) Object.assign(same.patch, p)
+        else q.push({ table, id, patch: p })
+        writeQ(q)
+        setPending(q.length)
+      }
+      if (readQ().length || navigator.onLine === false) return enqueue() // keep the order of changes
+      try {
+        await backend.update(table, id, p)
+      } catch (e) {
+        if (isNetworkError(e)) return enqueue()
+        fail(e)
+      }
+    },
+    [user, patchLocal, fail],
   )
 
   const log = useCallback<DataApi['log']>(
@@ -350,7 +441,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   )
 
   const api: DataApi = {
-    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, log, upload,
+    user, authReady, me, db, loading, loadError, live, reload, insert, update, removeWithUndo, removeSilently, updateQueued, pendingOffline, log, upload,
     board, ownerOf, boardLabel, nameOf, setting, saveSetting, missing: missingTables,
   }
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>

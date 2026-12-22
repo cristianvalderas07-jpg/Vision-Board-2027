@@ -448,6 +448,180 @@ export interface MusicDiaryEntry extends Base {
   updated_by: string | null
 }
 
+// ---------------------------------------------------------------- Our Kitchen (migration 010)
+export interface KitchenCategory extends Base {
+  kind: 'recipe' | 'shop'
+  name: string
+  color: string
+  icon: string | null
+  position: number
+  hidden: boolean
+  created_by: string | null
+}
+export interface Ingredient extends Base {
+  name: string
+  name_key: string
+  aliases: string[]
+  default_unit: string | null
+  shop_category_id: string | null
+  grams_per_unit: number | null
+  grams_per_ml: number | null
+  price: number | null
+  price_quantity: number | null
+  price_unit: string | null
+  price_updated_at: string | null
+  nutrition: Record<string, number> | null
+  low_stock: number | null
+  low_stock_unit: string | null
+  notes: string | null
+  archived: boolean
+  created_by: string | null
+}
+export interface RecipeStep { text: string; timer_minutes?: number | null }
+export interface Recipe extends Base {
+  title: string
+  description: string | null
+  cover_path: string | null
+  photo_paths: string[]
+  category_ids: string[]
+  tags: string[]
+  cuisine: string | null
+  prep_minutes: number | null
+  cook_minutes: number | null
+  total_minutes: number | null
+  difficulty: 'easy' | 'medium' | 'hard' | null
+  servings: number
+  steps: RecipeStep[]
+  tips: string | null
+  nutrition: Record<string, number> | null
+  source_url: string | null
+  favourite_by: string[]
+  archived_at: string | null
+  version: number
+  created_by: string | null
+  updated_by: string | null
+}
+export interface RecipeIngredient extends Base {
+  recipe_id: string
+  position: number
+  section: string | null
+  ingredient_id: string | null
+  name: string
+  raw_text: string | null
+  quantity: number | null
+  quantity_max: number | null
+  unit: string | null
+  note: string | null
+  optional: boolean
+  to_taste: boolean
+}
+export interface SnapshotLine {
+  ingredient_id: string | null
+  name: string
+  quantity: number | null
+  quantity_max?: number | null
+  unit: string | null
+  note?: string | null
+  optional?: boolean
+  to_taste?: boolean
+  section?: string | null
+}
+export interface MealSnapshot {
+  recipe_id: string
+  title: string
+  servings: number
+  version: number
+  cover_path: string | null
+  prep_minutes: number | null
+  ingredients: SnapshotLine[]
+}
+export type MealKind = 'recipe' | 'custom' | 'eat_out' | 'undecided'
+export type MealStatus = 'planned' | 'prepared' | 'skipped' | 'changed'
+export interface PlannedMeal extends Base {
+  meal_date: string
+  slot: 'breakfast' | 'lunch' | 'dinner' | 'snack'
+  position: number
+  kind: MealKind
+  recipe_id: string | null
+  title: string | null
+  servings: number
+  status: MealStatus
+  notes: string | null
+  snapshot: MealSnapshot | null
+  place_id: string | null
+  calendar_event_id: string | null
+  deducted_at: string | null
+  deducted_by: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface ShoppingList extends Base {
+  name: string
+  period_start: string | null
+  period_end: string | null
+  status: 'active' | 'completed'
+  completed_at: string | null
+  total_cost: number | null
+  notes: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface ShoppingCalc {
+  need: number | null
+  have: number
+  unit: string | null
+  comparable: boolean
+  sources: { meal_id: string; date: string; slot: string; title: string; servings: number; quantity: number | null; unit: string | null }[]
+  pantry: { pantry_item_id: string; quantity: number; unit: string | null }[]
+  /** what generation last suggested (to tell when a hand edit differs) */
+  suggested: number | null
+}
+export interface ShoppingItem extends Base {
+  list_id: string
+  ingredient_id: string | null
+  name: string
+  quantity: number | null
+  unit: string | null
+  category_id: string | null
+  source: 'manual' | 'recipes'
+  gen_key: string | null
+  calc: ShoppingCalc | null
+  manual_edit: boolean
+  purchased: boolean
+  purchased_at: string | null
+  purchased_by: string | null
+  price: number | null
+  note: string | null
+  pantry_item_id: string | null
+  position: number
+  created_by: string | null
+}
+export type PantryLocation = 'fridge' | 'freezer' | 'cupboard' | 'other'
+export interface PantryItem extends Base {
+  ingredient_id: string | null
+  name: string
+  quantity: number
+  unit: string | null
+  category_id: string | null
+  location: PantryLocation
+  expires_on: string | null
+  finished_at: string | null
+  notes: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface PantryMovement extends Base {
+  pantry_item_id: string | null
+  ingredient_id: string | null
+  name: string
+  change: number
+  unit: string | null
+  reason: 'purchase' | 'meal' | 'manual' | 'finished'
+  meal_id: string | null
+  shopping_item_id: string | null
+  created_by: string | null
+}
+
 export interface Tables {
   profiles: Profile
   boards: Board
@@ -487,6 +661,15 @@ export interface Tables {
   map_place_categories: MapPlaceCategory
   map_places: MapPlace
   map_place_visits: MapPlaceVisit
+  kitchen_categories: KitchenCategory
+  ingredients: Ingredient
+  recipes: Recipe
+  recipe_ingredients: RecipeIngredient
+  planned_meals: PlannedMeal
+  shopping_lists: ShoppingList
+  pantry_items: PantryItem
+  shopping_items: ShoppingItem
+  pantry_movements: PantryMovement
 }
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
@@ -498,6 +681,8 @@ export const TABLES: TableName[] = [
   'goal_milestones', 'goal_progress_entries',
   'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places',
   'map_place_categories', 'map_places', 'map_place_visits',
+  'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals',
+  'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }

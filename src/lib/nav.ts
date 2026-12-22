@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  CalendarRange, CalendarDays, MapPinned, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
+  CalendarRange, CalendarDays, MapPinned, BookOpen, CalendarCheck, ShoppingCart, Archive, BarChart3, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
 } from 'lucide-react'
 import type { Theme } from './types'
 
@@ -8,7 +8,7 @@ import type { Theme } from './types'
  * OURS navigation map — the single source of truth for the top bar, the area sub-nav and the
  * mobile Explore sheet. Every existing route appears exactly once.
  *
- * Future areas (Our Kitchen, Our Fitness, Our Finances) are listed in FUTURE_AREAS but are NOT shown
+ * Future areas (Our Fitness, Our Finances) are listed in FUTURE_AREAS but are NOT shown
  * anywhere until they have real pages: to launch one, give it items and move it into AREAS.
  */
 export interface NavItem {
@@ -59,6 +59,18 @@ export const AREAS: NavArea[] = [
     ],
   },
   {
+    id: 'kitchen',
+    label: 'Our Kitchen',
+    blurb: 'What we cook, buy and keep at home',
+    items: [
+      { to: '/kitchen/recipes', label: 'Our Recipes', desc: 'Everything we like to cook', icon: BookOpen },
+      { to: '/kitchen/plan', label: 'Meal Planner', desc: 'What we’re eating this week', icon: CalendarCheck },
+      { to: '/kitchen/shopping', label: 'Shopping List', desc: 'Made from the plan, minus the pantry', icon: ShoppingCart },
+      { to: '/kitchen/pantry', label: 'Our Pantry', desc: 'What we have at home', icon: Archive },
+      { to: '/kitchen/insights', label: 'Insights', desc: 'Nutrition, costs and habits', icon: BarChart3 },
+    ],
+  },
+  {
     id: 'future',
     label: 'Our Future',
     blurb: 'Where we’re heading together',
@@ -71,7 +83,6 @@ export const AREAS: NavArea[] = [
 
 /** Planned areas — kept out of the UI until they exist (no empty pages). */
 export const FUTURE_AREAS: Pick<NavArea, 'id' | 'label'>[] = [
-  { id: 'kitchen', label: 'Our Kitchen' },
   { id: 'fitness', label: 'Our Fitness' },
   { id: 'finances', label: 'Our Finances' },
 ]
