@@ -47,6 +47,18 @@ function fixture(opts: { memories?: number } = {}) {
   data.calendar_event_places = [{ id: uuid(701), event_id: uuid(700), place_id: uuid(600), label: 'Bondi', updated_at: ts(62) }]
   data.map_place_visits = [{ id: uuid(602), place_id: uuid(600), event_id: uuid(700), visited_on: '2027-03-01', created_by: p2, updated_at: ts(63) }]
   mk('places/2027-03/bondi.jpg', 4321)
+  // 010: a recipe with a cover and a gallery photo, planned (at Bondi, with an event), a list, the pantry
+  data.kitchen_categories = [{ id: uuid(800), kind: 'shop', name: 'Dairy & Eggs', updated_at: ts(70) }, { id: uuid(801), kind: 'recipe', name: 'Dinner', updated_at: ts(70) }]
+  data.ingredients = [{ id: uuid(810), name: 'Egg', name_key: 'egg', shop_category_id: uuid(800), created_by: p1, updated_at: ts(71) }]
+  data.recipes = [{ id: uuid(820), title: 'Omelette', cover_path: 'recipes/2027-04/omelette.jpg', photo_paths: ['recipes/2027-04/step.jpg'], category_ids: [uuid(801)], created_by: p1, updated_at: ts(72) }]
+  data.recipe_ingredients = [{ id: uuid(821), recipe_id: uuid(820), ingredient_id: uuid(810), name: 'eggs', quantity: 3, unit: 'pc', updated_at: ts(73) }]
+  data.planned_meals = [{ id: uuid(830), meal_date: '2027-04-02', slot: 'dinner', recipe_id: uuid(820), place_id: uuid(600), calendar_event_id: uuid(700), snapshot: { title: 'Omelette' }, deducted_by: p2, created_by: p2, updated_at: ts(74) }]
+  data.shopping_lists = [{ id: uuid(840), name: 'Week', created_by: p1, updated_at: ts(75) }]
+  data.pantry_items = [{ id: uuid(850), ingredient_id: uuid(810), name: 'Egg', quantity: 6, unit: 'pc', category_id: uuid(800), created_by: p1, updated_at: ts(76) }]
+  data.shopping_items = [{ id: uuid(841), list_id: uuid(840), ingredient_id: uuid(810), name: 'Egg', quantity: 6, unit: 'pc', category_id: uuid(800), pantry_item_id: uuid(850), purchased: true, purchased_by: p2, updated_at: ts(77) }]
+  data.pantry_movements = [{ id: uuid(860), pantry_item_id: uuid(850), ingredient_id: uuid(810), name: 'Egg', change: 6, unit: 'pc', reason: 'purchase', shopping_item_id: uuid(841), meal_id: uuid(830), created_by: p2, updated_at: ts(78) }]
+  mk('recipes/2027-04/omelette.jpg', 3210)
+  mk('recipes/2027-04/step.jpg', 1111)
   return { data, files }
 }
 
@@ -171,8 +183,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 40 tables (008 added 2, 009 added 7); all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(40)
+  it('the migrations define 49 tables (008 added 2, 009 added 7, 010 added 9); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(49)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -225,7 +237,7 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(38)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(47)
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
@@ -236,6 +248,13 @@ describe('required scenarios', () => {
     expect(r.report!.exclusions.find((x: any) => x.table === 'map_places')).toBeUndefined()
     expect(r.manifest.files.some((f: any) => f.path === 'places/2027-03/bondi.jpg' && f.status === 'exported')).toBe(true)
     expect(tableOf(r, 'map_places').records).toBe(1)
+    // 010: every kitchen table exported in full (all shared, nothing hidden by RLS), recipe photos included
+    for (const t of ['kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'shopping_items', 'pantry_items', 'pantry_movements']) {
+      expect(tableOf(r, t)?.status, t).toBe('exported')
+      expect(tableOf(r, t)?.records, t).toBe(data[t].length)
+      expect(r.report!.exclusions.find((x: any) => x.table === t), t).toBeUndefined()
+    }
+    for (const f of ['recipes/2027-04/omelette.jpg', 'recipes/2027-04/step.jpg']) expect(r.manifest.files.some((x: any) => x.path === f && x.status === 'exported'), f).toBe(true)
   })
 
   it('2. a missing table → INCOMPLETE, named with its migration', async () => {
@@ -598,7 +617,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(38)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(47)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)

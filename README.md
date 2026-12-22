@@ -118,6 +118,33 @@ src/views/             BingoView, PinView (masonry + list)
 src/pages/             Home, BoardPage, Timeline, MonthlyReset, MemoryWall, BucketList, DreamJar, Badges, Activity, Settings
 ```
 
+## Phase 4 (OURS): Our Kitchen — recipes, meal planner, shopping list, pantry
+
+Migration **`010_kitchen.sql`** (additive, one transaction, safe to re-run). It creates 9 tables and the default categories, and changes nothing that already exists. No Edge Function, no API key and no new paid service.
+
+**Set-up, in this order**
+1. **Backup first:** Settings → Backup → download the ZIP and keep it.
+2. Push this version to GitHub (Vercel deploys it). Until step 3, the kitchen pages say they need the migration; everything else works as before.
+3. Supabase → **SQL Editor → New query** → paste `supabase/migrations/010_kitchen.sql` → **Run**.
+
+**How the parts connect**: save a recipe → plan it → the shopping list adds up every planned recipe for the dates you choose and takes away what's in the pantry → tick things as you buy them and put them away in the pantry → mark the meal as Prepared and, if you want, take its ingredients out of the pantry. Planned meals also show in Our Calendar.
+
+- **Ingredient identity.** Lines only add up when they point to the same entry in the shared ingredient catalogue. Typed names are matched exactly (lower case, no accents, regular English plural, saved alternative spellings) — never by "looks similar". Similar names are only *suggested*; picking one remembers the spelling. Duplicates can be merged (Recipes → Ingredients).
+- **Units.** g/kg, ml/l/tsp (5 ml)/tbsp (15 ml)/cup (250 ml), pieces and named pieces (cloves, cans, slices…), plus pinch / to taste / optional. Mass with mass and volume with volume are converted; between kinds only if you entered the data (weight of one piece, grams per ml). Otherwise they stay as separate lines of the same ingredient.
+- **History.** Each planned meal keeps a copy of its recipe. Future meals that are still "Planned" follow recipe edits; past, prepared, skipped or changed meals keep their copy. Archiving or deleting a recipe never changes past plans.
+- **Shopping list.** "Update from the plan" never touches purchased items or lines you added or edited by hand; each generated line shows how it was worked out. Finished lists go to History and can be reused.
+- **Pantry.** Never below zero; nothing is taken out automatically — only when you confirm (after marking a meal as Prepared, once per meal). Expiry and "running low" are shown inside the app only (no notifications).
+- **Our Calendar.** Planned meals are a read-only "Meals" layer (Filters). "Add to Our Calendar" on a meal creates one real event (category Food & Restaurants) that follows the meal's changes; removing the meal asks whether to remove the event too. Meal times are set in Kitchen → Insights.
+- **Our Map.** "Eating out" meals link to a saved place (no address copied); the place shows "Meals planned here".
+- **No connection in the shop.** Ticking/unticking shopping items works offline: the change is kept on that phone and sent when it's back online. Everything else needs a connection.
+- **Estimates.** Nutrition (from label values per 100 g that you enter, or entered per recipe by hand) and costs (prices you enter, currency from Settings) are always labelled as estimates, with how many ingredients were counted. Not medical measurements.
+
+**Also fixed:** the app used to load each table with a single request, and Supabase returns at most 1,000 rows per request, silently dropping the rest. Tables are now loaded in pages of 1,000.
+
+**Backups:** the 9 tables and recipe photos (cover and gallery) are exported like everything else. Everything in the kitchen is shared, so there are no per-person exclusions. Recipe photos removed from a recipe stay in Storage (nothing is ever deleted from Storage by the kitchen).
+
+**Tests:** `npm test` (ingredient parsing, matching, scaling, aggregation, pantry maths, history) and `supabase/tests/010_rls_test.sql` (local Postgres only) — members collaborate, outsiders and anon see nothing, deletes never cascade into the calendar or the map.
+
 ## Phase 3 (OURS): Our Calendar and Our Map
 
 Migration **`009_calendar_map.sql`** (additive, one transaction, safe to re-run) + Edge Function **`geo`**. Nothing existing is changed.
