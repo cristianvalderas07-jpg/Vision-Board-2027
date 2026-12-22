@@ -42,6 +42,8 @@ export interface BackupSource {
   page(table: string, req: PageRequest): Promise<any[]>
   list(prefix: string, offset: number, limit: number): Promise<StorageItem[]>
   download(path: string): Promise<Blob>
+  /** Other buckets shown as top-level folders (e.g. "finance"); walked after the main bucket. */
+  extraRoots?: string[]
   /** Try to renew an expired session. Returns false if the person must sign in again. */
   refreshAuth(): Promise<boolean>
   /** Who is running the backup (for the manifest). */
@@ -66,6 +68,8 @@ function pgError(e: any, status?: number): SourceError {
 export class SupabaseSource implements BackupSource {
   kind = 'supabase' as const
   constructor(private sb: SupabaseClient, private url: string, private anonKey: string, public bucket = 'vision') {}
+  /** extra top-level folders that are really other buckets (walked by the exporter after the main bucket) */
+  extraRoots = ['finance']
 
   async who() {
     const { data } = await this.sb.auth.getSession()
@@ -133,15 +137,28 @@ export class SupabaseSource implements BackupSource {
     return (res.data ?? []) as any[]
   }
 
+  /**
+   * Two buckets appear as one tree: the "finance" bucket (receipts) is shown as a top-level "finance" folder,
+   * exactly the path the app stores ("finance/shared/…", "finance/personal/<your id>/…"). Storage only lists
+   * what this person may read, so the other person's personal receipts never appear.
+   */
+  private route(path: string) {
+    return path === 'finance' || path.startsWith('finance/') ? { bucket: 'finance', name: path.replace(/^finance\/?/, '') } : { bucket: this.bucket, name: path }
+  }
   async list(prefix: string, offset: number, limit: number) {
+    const w = this.route(prefix)
     let res: any
     try {
-      res = await this.sb.storage.from(this.bucket).list(prefix, { limit, offset, sortBy: { column: 'name', order: 'asc' } })
+      res = await this.sb.storage.from(w.bucket).list(w.name, { limit, offset, sortBy: { column: 'name', order: 'asc' } })
     } catch (e: any) {
       throw pgError(e)
     }
-    if (res.error) throw pgError(res.error, Number(res.error.status ?? res.error.statusCode) || undefined)
-    return ((res.data ?? []) as any[]).map((it) => ({
+    if (res.error) {
+      // a project without migration 011 has no finance bucket: nothing to list there
+      if (w.bucket === 'finance' && /not found|does not exist/i.test(res.error.message ?? '')) return []
+      throw pgError(res.error, Number(res.error.status ?? res.error.statusCode) || undefined)
+    }
+    const items = ((res.data ?? []) as any[]).map((it) => ({
       name: it.name as string,
       // Storage reports folders as entries without an id
       isFolder: it.id == null,
@@ -149,12 +166,14 @@ export class SupabaseSource implements BackupSource {
       mimetype: it.metadata?.mimetype,
       updatedAt: it.updated_at ?? it.created_at,
     }))
+    return items
   }
 
   async download(path: string) {
     let res: any
     try {
-      res = await this.sb.storage.from(this.bucket).download(path)
+      const w = this.route(path)
+      res = await this.sb.storage.from(w.bucket).download(w.name)
     } catch (e: any) {
       throw pgError(e)
     }

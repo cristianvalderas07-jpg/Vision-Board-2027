@@ -49,12 +49,23 @@ export const PER_PERSON: Record<string, string> = {
     'Private calendar events are visible only to their owner, so this backup contains the private events of the person who made it, plus every shared and non-private event — not the other person’s private ones. For a copy of everything, each of you downloads a backup.',
   calendar_event_exceptions: 'Changes to single days of the other person’s PRIVATE repeating events are not included (same rule as calendar_events).',
   calendar_event_places: 'Place links of the other person’s PRIVATE events are not included (same rule as calendar_events).',
+  // 011 — Our Finances: personal money is visible only to its owner, so it is backed up only by its owner
+  fin_accounts: 'Personal accounts are visible only to their owner: this backup has yours and the shared ones, not the other person’s. Each of you downloads a backup for a copy of everything.',
+  fin_categories: 'Personal categories of the other person are not included (shared and your own are).',
+  fin_transactions: 'Personal movements are visible only to their owner: this backup has yours and every shared one, not the other person’s personal ones.',
+  fin_budgets: 'The other person’s personal budgets are not included.',
+  fin_budget_amounts: 'Amount history of the other person’s personal budgets is not included.',
+  fin_goals: 'The other person’s personal savings goals are not included.',
+  fin_goal_entries: 'Contributions to the other person’s personal goals are not included.',
+  fin_recurring: 'The other person’s personal recurring payments are not included.',
+  fin_imports: 'The other person’s import history is not included.',
+  fin_scenarios: 'The other person’s personal What-If scenarios are not included.',
 }
 
 /** Tables that are never legitimately empty in a working installation. */
 export const MUST_HAVE_ROWS = ['profiles', 'boards']
 
-/** Foreign keys between app tables (from migrations 001–010), for the integrity report. */
+/** Foreign keys between app tables (from migrations 001–011), for the integrity report. */
 export const RELATIONS: { table: string; column: string; parent: string; array?: boolean; enforced: boolean }[] = [
   { table: 'categories', column: 'board_id', parent: 'boards', enforced: true },
   { table: 'objectives', column: 'board_id', parent: 'boards', enforced: true },
@@ -107,12 +118,39 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'pantry_movements', column: 'ingredient_id', parent: 'ingredients', enforced: true },
   { table: 'pantry_movements', column: 'meal_id', parent: 'planned_meals', enforced: true },
   { table: 'pantry_movements', column: 'shopping_item_id', parent: 'shopping_items', enforced: true },
+  // 011 (Our Finances)
+  { table: 'fin_categories', column: 'parent_id', parent: 'fin_categories', enforced: true },
+  { table: 'fin_budgets', column: 'category_ids', parent: 'fin_categories', array: true, enforced: false },
+  { table: 'fin_budget_amounts', column: 'budget_id', parent: 'fin_budgets', enforced: true },
+  { table: 'fin_goals', column: 'account_id', parent: 'fin_accounts', enforced: true },
+  { table: 'fin_goals', column: 'objective_id', parent: 'objectives', enforced: true },
+  { table: 'fin_goal_entries', column: 'goal_id', parent: 'fin_goals', enforced: true },
+  { table: 'fin_goal_entries', column: 'transaction_id', parent: 'fin_transactions', enforced: true },
+  { table: 'fin_recurring', column: 'category_id', parent: 'fin_categories', enforced: true },
+  { table: 'fin_recurring', column: 'account_id', parent: 'fin_accounts', enforced: true },
+  { table: 'fin_recurring', column: 'calendar_event_id', parent: 'calendar_events', enforced: true },
+  { table: 'fin_imports', column: 'account_id', parent: 'fin_accounts', enforced: true },
+  { table: 'fin_transactions', column: 'account_id', parent: 'fin_accounts', enforced: true },
+  { table: 'fin_transactions', column: 'category_id', parent: 'fin_categories', enforced: true },
+  { table: 'fin_transactions', column: 'refund_of', parent: 'fin_transactions', enforced: true },
+  { table: 'fin_transactions', column: 'budget_id', parent: 'fin_budgets', enforced: true },
+  { table: 'fin_transactions', column: 'goal_id', parent: 'fin_goals', enforced: true },
+  { table: 'fin_transactions', column: 'recurring_id', parent: 'fin_recurring', enforced: true },
+  { table: 'fin_transactions', column: 'shopping_list_id', parent: 'shopping_lists', enforced: true },
+  { table: 'fin_transactions', column: 'place_id', parent: 'map_places', enforced: true },
+  { table: 'fin_transactions', column: 'event_id', parent: 'calendar_events', enforced: true },
+  { table: 'fin_transactions', column: 'import_id', parent: 'fin_imports', enforced: true },
+  { table: 'fin_splits', column: 'category_id', parent: 'fin_categories', enforced: true },
+  { table: 'fin_splits', column: 'transaction_id', parent: 'fin_transactions', enforced: true },
+  { table: 'fin_settlements', column: 'from_tx', parent: 'fin_transactions', enforced: true },
+  { table: 'fin_settlements', column: 'to_tx', parent: 'fin_transactions', enforced: true },
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
 export const PERSON_COLUMNS = [
   'created_by', 'updated_by', 'completed_by', 'done_by', 'unlocked_by', 'actor_id',
   'selected_by', 'added_by', 'spotify_synced_by', 'picked_by', 'purchased_by', 'deducted_by',
+  'owner_id', 'paid_by', 'other_user', 'from_user', 'to_user',
 ]
 
 /** Columns that hold paths of files in the `vision` Storage bucket. */
@@ -125,6 +163,9 @@ export const FILE_COLUMNS: { table: string; column: string; array?: boolean; whe
   { table: 'map_places', column: 'photo_path' },
   { table: 'recipes', column: 'cover_path' },
   { table: 'recipes', column: 'photo_paths', array: true },
+  // in the "finance" bucket (paths start with "finance/")
+  { table: 'fin_transactions', column: 'receipt_path' },
+  { table: 'fin_goals', column: 'cover_path' },
   { table: 'home_items', column: 'image_path' },
   { table: 'music_tracks', column: 'artwork_path' },
   { table: 'timeline_events', column: 'image_paths', array: true },
@@ -145,5 +186,7 @@ export const RESTORE_ORDER = [
   'albums_of_the_month', 'music_memories', 'music_diary_entries',
   'calendar_categories', 'map_place_categories', 'map_places', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_visits',
   'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
+  'fin_categories', 'fin_accounts', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions',
+  'fin_goal_entries', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates',
   'activity_log',
 ]

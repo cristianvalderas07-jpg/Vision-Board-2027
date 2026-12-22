@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  CalendarRange, CalendarDays, MapPinned, BookOpen, CalendarCheck, ShoppingCart, Archive, BarChart3, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
+  CalendarRange, CalendarDays, MapPinned, BookOpen, CalendarCheck, ShoppingCart, Archive, BarChart3, LayoutDashboard, ArrowLeftRight, Landmark, PieChart, PiggyBank, Users, FlaskConical, Images, ListChecks, Sparkles, NotebookPen, Award, Activity, Settings, DoorOpen, BookHeart, Repeat, Gift, Disc3,
 } from 'lucide-react'
 import type { Theme } from './types'
 
@@ -8,7 +8,7 @@ import type { Theme } from './types'
  * OURS navigation map — the single source of truth for the top bar, the area sub-nav and the
  * mobile Explore sheet. Every existing route appears exactly once.
  *
- * Future areas (Our Fitness, Our Finances) are listed in FUTURE_AREAS but are NOT shown
+ * Future areas (Our Fitness) are listed in FUTURE_AREAS but are NOT shown
  * anywhere until they have real pages: to launch one, give it items and move it into AREAS.
  */
 export interface NavItem {
@@ -71,6 +71,22 @@ export const AREAS: NavArea[] = [
     ],
   },
   {
+    id: 'finances',
+    label: 'Our Finances',
+    blurb: 'Personal and shared money, clearly apart',
+    items: [
+      { to: '/finances', label: 'Overview', desc: 'Where we stand this month', icon: LayoutDashboard },
+      { to: '/finances/transactions', label: 'Transactions', desc: 'Income, expenses and transfers', icon: ArrowLeftRight },
+      { to: '/finances/accounts', label: 'Accounts', desc: 'Balances, worked out from movements', icon: Landmark },
+      { to: '/finances/budgets', label: 'Budgets', desc: 'Limits and how they’re going', icon: PieChart },
+      { to: '/finances/savings', label: 'Savings', desc: 'Goals and contributions', icon: PiggyBank },
+      { to: '/finances/recurring', label: 'Recurring', desc: 'Bills, subscriptions, salary', icon: Repeat },
+      { to: '/finances/splits', label: 'Splits', desc: 'Who owes what', icon: Users },
+      { to: '/finances/what-if', label: 'What If', desc: 'Try out a plan', icon: FlaskConical },
+      { to: '/finances/insights', label: 'Insights', desc: 'Monthly and yearly reports', icon: BarChart3 },
+    ],
+  },
+  {
     id: 'future',
     label: 'Our Future',
     blurb: 'Where we’re heading together',
@@ -84,7 +100,6 @@ export const AREAS: NavArea[] = [
 /** Planned areas — kept out of the UI until they exist (no empty pages). */
 export const FUTURE_AREAS: Pick<NavArea, 'id' | 'label'>[] = [
   { id: 'fitness', label: 'Our Fitness' },
-  { id: 'finances', label: 'Our Finances' },
 ]
 
 export const ACCOUNT: NavItem[] = [
@@ -101,5 +116,7 @@ export function areaFor(path: string): NavArea | null {
 }
 
 export function isActive(path: string, to: string) {
-  return matches(path, to)
+  // an item whose path is the start of a sibling's (e.g. /finances vs /finances/budgets) is active only on itself
+  const parentOfSibling = AREAS.some((a) => a.items.some((i) => i.to === to) && a.items.some((i) => i.to !== to && i.to.startsWith(to + '/')))
+  return parentOfSibling ? path === to : matches(path, to)
 }

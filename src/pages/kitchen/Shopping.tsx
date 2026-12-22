@@ -7,6 +7,7 @@ import { EmptyState, ProgressBar, Sheet, useConfirm } from '../../components/ui'
 import { useData } from '../../store/data'
 import { useToast } from '../../store/toast'
 import { useKitchen } from '../../store/kitchen'
+import { TxEditor } from '../../components/finance/TxEditor'
 import { fmtQty, parseLine, UNIT_CHOICES, weekStart, addDaysISO, SLOT_LABEL, type Slot } from '../../lib/kitchen'
 import type { PantryItem, ShoppingItem, ShoppingList } from '../../lib/types'
 import { cx, fmtDate, todayISO } from '../../lib/utils'
@@ -421,7 +422,8 @@ function guessPlace(i: ShoppingItem, aisle?: string): PantryItem['location'] {
 
 // ------------------------------------------------------------------ history
 function HistoryView({ current, onOpen }: { current: ShoppingList | null; onOpen: (id: string) => void }) {
-  const { db, insert, update, setting } = useData()
+  const { db, insert, update, setting, missing } = useData()
+  const [paying, setPaying] = useState<ShoppingList | null>(null)
   const toast = useToast()
   const currency = setting<string>('currency', 'AUD')
   const [open, setOpen] = useState<string | null>(null)
@@ -442,7 +444,10 @@ function HistoryView({ current, onOpen }: { current: ShoppingList | null; onOpen
     onOpen(target.id)
   }
   if (!done.length) return <p className="text-sm text-ink-soft">Finished lists appear here, with what you bought. Nothing yet.</p>
+  const groceries = db.fin_categories.find((c) => c.kind === 'expense' && /grocer/i.test(c.name) && !c.parent_id)
   return (
+    <>
+    {paying && <TxEditor tx={null} defaultSpace="shared" preset={{ kind: 'expense', title: paying.name, category_id: groceries?.id ?? null, shopping_list_id: paying.id, amount: paying.total_cost ?? undefined, date: (paying.completed_at ?? new Date().toISOString()).slice(0, 10) } as any} onClose={() => setPaying(null)} />}
     <ul className="space-y-2 pb-4">
       {done.map((l) => {
         const items = db.shopping_items.filter((i) => i.list_id === l.id)
@@ -452,7 +457,11 @@ function HistoryView({ current, onOpen }: { current: ShoppingList | null; onOpen
             <button className="flex min-h-[52px] w-full items-center gap-2 px-3 text-left" aria-expanded={open === l.id} onClick={() => setOpen(open === l.id ? null : l.id)}>
               <span className="flex-1">
                 <span className="block font-medium">{l.name}</span>
-                <span className="text-xs text-ink-soft">{l.completed_at && fmtDate(l.completed_at.slice(0, 10))} · {bought.length} bought{l.total_cost ? ` · ${money(Number(l.total_cost), currency)}` : ''}</span>
+                <span className="text-xs text-ink-soft">{l.completed_at && fmtDate(l.completed_at.slice(0, 10))} · {bought.length} bought{l.total_cost ? ` · ${money(Number(l.total_cost), currency)}` : ''}{(() => {
+                  // Our Finances: an expense recorded for this list (only ones you can see)
+                  const paid = (db.fin_transactions ?? []).filter((t) => t.shopping_list_id === l.id && t.kind === 'expense')
+                  return paid.length ? ` · paid ${paid.map((t) => money(Number(t.amount), t.currency)).join(' + ')}` : ''
+                })()}</span>
               </span>
               <ChevronDown size={15} className={cx('transition', open === l.id && 'rotate-180')} />
             </button>
@@ -469,6 +478,7 @@ function HistoryView({ current, onOpen }: { current: ShoppingList | null; onOpen
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-ghost min-h-[40px]" onClick={() => reuse(items)}><CheckCheck size={15} /> Reuse all</button>
                   <button className="btn-ghost min-h-[40px]" onClick={() => (update('shopping_lists', l.id, { status: 'active', completed_at: null }), onOpen(l.id))}>Reopen</button>
+                  {!missing.has('fin_transactions') && <button className="btn-ghost min-h-[40px]" onClick={() => setPaying(l)}>Record what we paid</button>}
                 </div>
               </div>
             )}
@@ -476,5 +486,6 @@ function HistoryView({ current, onOpen }: { current: ShoppingList | null; onOpen
         )
       })}
     </ul>
+    </>
   )
 }

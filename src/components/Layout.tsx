@@ -44,7 +44,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {!isDemo && missing.size > 0 && (
         <div className="no-print flex items-center justify-center gap-2 bg-sunflower px-4 py-1.5 text-center text-[12px] text-[#2a2006]">
           <Database size={14} /> New features are waiting for a database update: run{' '}
-          <b>{[...missing].some((t) => !/^(goal_|calendar_|map_|kitchen_|ingredients|recipe|planned_meals|shopping_|pantry_)/.test(t)) ? '004_phase2.sql' : [...missing].some((t) => t.startsWith('goal_')) ? '008_vision_board.sql' : [...missing].some((t) => /^(calendar_|map_)/.test(t)) ? '009_calendar_map.sql' : '010_kitchen.sql'}</b> in Supabase (see README). Your existing data is safe.
+          <b>{[...missing].some((t) => !/^(goal_|calendar_|map_|kitchen_|ingredients|recipe|planned_meals|shopping_|pantry_|fin_)/.test(t)) ? '004_phase2.sql' : [...missing].some((t) => t.startsWith('goal_')) ? '008_vision_board.sql' : [...missing].some((t) => /^(calendar_|map_)/.test(t)) ? '009_calendar_map.sql' : [...missing].some((t) => !t.startsWith('fin_')) ? '010_kitchen.sql' : '011_finances.sql'}</b> in Supabase (see README). Your existing data is safe.
         </div>
       )}
 

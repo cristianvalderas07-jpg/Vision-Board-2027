@@ -190,6 +190,8 @@ async function listAll(source: BackupSource, sleep: (ms: number) => Promise<void
     }
   }
   await walk('')
+  // other buckets (Our Finances receipts) appear as a top-level folder of the same name
+  for (const root of source.extraRoots ?? []) if (!files.some((f) => f.path.startsWith(root + '/'))) await walk(root)
   files.sort((a, b) => a.path.localeCompare(b.path))
   return { files, errors }
 }
@@ -502,7 +504,7 @@ export async function runBackup(source: BackupSource, sink: ZipSink, opts: RunOp
     if (!tables.some((t) => t.status === 'exported')) throw new Fatal('No table could be read. Check that you are signed in to the real OURS app (not the demo).')
 
     // 3. Storage -------------------------------------------------------------
-    emit('files', 0, 'Exporting Storage files', 'Listing the vision bucket')
+    emit('files', 0, 'Exporting Storage files', 'Listing the vision and finance buckets')
     const listing = await listAll(source, sleep, opts.signal, (f) => emit('files', 0, 'Exporting Storage files', `Listing ${f}`))
     storageListing = listing.files
     listingErrors = listing.errors

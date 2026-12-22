@@ -2,6 +2,7 @@ import { DEFAULT_CALENDAR_CATEGORIES, DEFAULT_PLACE_CATEGORIES } from './default
 import type { DB, Objective, Theme } from './types'
 import { TABLES } from './types'
 import { seedKitchenDemo } from './kitchenDemo'
+import { DEFAULT_FIN_CATEGORIES } from './defaults'
 
 // Demo data used only when Supabase isn't configured yet.
 export const DEMO_PROFILES = [
@@ -169,6 +170,12 @@ export function upgradeDemoDB(db: DB): boolean {
   }
   if (!db.map_place_categories.length) {
     DEFAULT_PLACE_CATEGORIES.forEach((c, i) => db.map_place_categories.push({ id: uid(), ...c, position: i + 1, hidden: false, created_by: null, created_at: t, updated_at: t }))
+    changed = true
+  }
+  // Phase 5: the shared default finance categories (no sample money: the demo starts empty)
+  if (!db.fin_categories.length) {
+    const t = new Date().toISOString()
+    DEFAULT_FIN_CATEGORIES.forEach((c, i) => db.fin_categories.push({ id: crypto.randomUUID(), visibility: 'shared', owner_id: null, ...c, parent_id: null, position: i + 1, archived: false, created_by: null, updated_by: null, created_at: t, updated_at: t }))
     changed = true
   }
   // Phase 4: kitchen categories plus a small sample kitchen (demo only)

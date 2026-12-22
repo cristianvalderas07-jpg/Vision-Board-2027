@@ -1,4 +1,21 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
+/**
+ * Files live in two private buckets. A path that starts with "finance/" is in the "finance" bucket
+ * (receipts and savings covers; personal/<user id>/… is readable only by that person, shared/… by both);
+ * every other path is in "vision", as before.
+ */
+export function whereIs(path: string): { bucket: 'vision' | 'finance'; name: string } {
+  return path.startsWith('finance/') ? { bucket: 'finance', name: path.slice('finance/'.length) } : { bucket: 'vision', name: path }
+}
+function byBucket(paths: string[]) {
+  const m = new Map<string, string[]>()
+  for (const p of paths) {
+    const b = whereIs(p).bucket
+    m.set(b, [...(m.get(b) ?? []), p])
+  }
+  return m
+}
 import type { DB, SessionUser, TableName, Tables, PersonTheme } from './types'
 import { TABLES } from './types'
 import { demoSeed, DEMO_PROFILES, demoArtUrl, upgradeDemoDB } from './demoSeed'
@@ -15,6 +32,10 @@ export interface Backend {
   updatePassword(pw: string): Promise<void>
   fetchAll(): Promise<DB>
   insert<T extends TableName>(table: T, row: Partial<Tables[T]>): Promise<Tables[T]>
+  /** several rows in ONE statement (all or nothing) — e.g. the two legs of a transfer */
+  insertMany<T extends TableName>(table: T, rows: Partial<Tables[T]>[]): Promise<Tables[T][]>
+  /** several rows deleted in ONE statement */
+  removeMany(table: TableName, ids: string[]): Promise<void>
   update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>): Promise<Tables[T]>
   remove(table: TableName, id: string): Promise<void>
   insertIgnore<T extends TableName>(table: T, row: Partial<Tables[T]>, conflict: string): Promise<void>
@@ -50,12 +71,16 @@ const ORDER: Partial<Record<TableName, string>> = {
   calendar_event_places: 'position',
   map_place_visits: 'visited_on',
   kitchen_categories: 'position',
+  fin_transactions: 'date',
+  fin_accounts: 'position',
+  fin_categories: 'position',
   recipe_ingredients: 'position',
   planned_meals: 'meal_date',
   shopping_items: 'position',
 }
 
-const PHASE2 = new Set<TableName>(['bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits', 'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements'])
+const FIN_OWNED = new Set<string>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_goals', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_scenarios'])
+const PHASE2 = new Set<TableName>(['fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring', 'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates', 'bingo_cards', 'bingo_card_items', 'sticky_notes', 'app_settings', 'home_inspiration', 'home_items', 'shared_experiences', 'experience_logs', 'relationship_milestones', 'music_tracks', 'music_collections', 'playlist_items', 'songs_of_the_month', 'albums_of_the_month', 'music_memories', 'music_diary_entries', 'goal_milestones', 'goal_progress_entries', 'calendar_categories', 'calendar_events', 'calendar_event_exceptions', 'calendar_event_places', 'map_place_categories', 'map_places', 'map_place_visits', 'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals', 'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements'])
 /** Tables the database doesn't have yet (a migration such as 004 or 008 not run) */
 export const missingTables = new Set<TableName>()
 
@@ -131,6 +156,15 @@ class SupabaseBackend implements Backend {
     if (error) throw error
     return data as Tables[T]
   }
+  async insertMany<T extends TableName>(table: T, rows: Partial<Tables[T]>[]) {
+    const { data, error } = await this.sb.from(table).insert(rows as any).select()
+    if (error) throw error
+    return (data ?? []) as Tables[T][]
+  }
+  async removeMany(table: TableName, ids: string[]) {
+    const { error } = await this.sb.from(table).delete().in('id', ids)
+    if (error) throw error
+  }
   async update<T extends TableName>(table: T, id: string, patch: Partial<Tables[T]>) {
     const { data, error } = await this.sb.from(table).update(patch as any).eq('id', id).select().single()
     if (error) throw error
@@ -158,7 +192,8 @@ class SupabaseBackend implements Backend {
     }
   }
   async uploadImage(path: string, blob: Blob) {
-    const { error } = await this.sb.storage.from('vision').upload(path, blob, {
+    const w = whereIs(path)
+    const { error } = await this.sb.storage.from(w.bucket).upload(w.name, blob, {
       contentType: blob.type || 'image/jpeg',
       cacheControl: '31536000',
       upsert: false,
@@ -167,7 +202,7 @@ class SupabaseBackend implements Backend {
   }
   async removeImages(paths: string[]) {
     if (!paths.length) return
-    await this.sb.storage.from('vision').remove(paths)
+    for (const [bucket, names] of byBucket(paths)) await this.sb.storage.from(bucket).remove(names.map((p) => whereIs(p).name))
   }
   async invoke<T = any>(fn: string, body: Record<string, any>): Promise<T> {
     const { data, error } = await this.sb.functions.invoke(fn, { body })
@@ -192,9 +227,11 @@ class SupabaseBackend implements Backend {
   async imageUrls(paths: string[]) {
     const out: Record<string, string> = {}
     if (!paths.length) return out
-    const { data, error } = await this.sb.storage.from('vision').createSignedUrls(paths, 60 * 60 * 24 * 7)
-    if (error) throw error
-    for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl
+    for (const [bucket, list] of byBucket(paths)) {
+      const { data, error } = await this.sb.storage.from(bucket).createSignedUrls(list.map((p) => whereIs(p).name), 60 * 60 * 24 * 7)
+      if (error) throw error
+      for (const d of data ?? []) if (d.path && d.signedUrl) out[bucket === 'vision' ? d.path : `${bucket}/${d.path}`] = d.signedUrl
+    }
     return out
   }
 }
@@ -235,6 +272,8 @@ class DemoBackend implements Backend {
   constructor() {
     this.bc?.addEventListener('message', (e) => {
       const { table, event, row, old } = e.data
+      // another tab may be signed in as the other person: never pass on their personal finance rows
+      if (row && !this.visible(this.load(), table, row)) return
       this.changeCbs.forEach((cb) => cb(table, event, row, old))
     })
   }
@@ -280,14 +319,44 @@ class DemoBackend implements Backend {
     this.authCbs.forEach((cb) => cb(null))
   }
   async updatePassword() {}
+  /** Demo stand-in for the finance privacy rules (the real ones are RLS in migration 011). */
+  private me(): string | null {
+    const t = localStorage.getItem(USER_KEY)
+    return t ? DEMO_PROFILES.find((x) => x.theme === t)?.id ?? null : null
+  }
+  private visible(db: DB, table: string, row: any): boolean {
+    const me = this.me()
+    if (FIN_OWNED.has(table)) return row.visibility === 'shared' || row.owner_id === me
+    if (table === 'fin_goal_entries') {
+      const g = db.fin_goals.find((x) => x.id === row.goal_id)
+      return !g || g.visibility === 'shared' || g.owner_id === me
+    }
+    if (table === 'fin_budget_amounts') {
+      const b = db.fin_budgets.find((x) => x.id === row.budget_id)
+      return !b || b.visibility === 'shared' || b.owner_id === me
+    }
+    return true
+  }
   async fetchAll() {
     const db = this.load()
-    return structuredClone(db)
+    const out = structuredClone(db) as any
+    for (const t of [...FIN_OWNED, 'fin_goal_entries', 'fin_budget_amounts']) if (out[t]) out[t] = out[t].filter((r: any) => this.visible(db, t, r))
+    return out as DB
+  }
+  async insertMany<T extends TableName>(table: T, rows: Partial<Tables[T]>[]) {
+    const out: Tables[T][] = []
+    for (const r of rows) out.push(await this.insert(table, r))
+    return out
+  }
+  async removeMany(table: TableName, ids: string[]) {
+    for (const id of ids) await this.remove(table, id)
   }
   async insert<T extends TableName>(table: T, row: Partial<Tables[T]>) {
     const db = this.load()
     const now = new Date().toISOString()
-    const full = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row } as Tables[T]
+    // like the database trigger: the creator owns finance rows
+    const owner = FIN_OWNED.has(table) ? { owner_id: this.me(), created_by: this.me() } : {}
+    const full = { id: crypto.randomUUID(), created_at: now, updated_at: now, ...row, ...owner } as Tables[T]
     ;(db[table] as any[]).push(full)
     this.save(db)
     this.emit(table, 'INSERT', full, null)

@@ -16,6 +16,7 @@ import { CategoryManager } from '../components/calendar/CategoryManager'
 import { canEditEvent, canSeeEvent, expandEvents, addDays, type Occurrence } from '../lib/calendar'
 import { cx } from '../lib/utils'
 import { mealTitle, DEFAULT_MEAL_TIMES } from '../store/kitchen'
+import { occurrences as finOccurrences, addDays as addDaysISO } from '../lib/finance'
 import type { EventOwner } from '../lib/types'
 
 type View = 'month' | 'week' | 'day' | 'agenda'
@@ -40,6 +41,8 @@ export default function CalendarPage() {
   // Our Kitchen: planned meals as a read-only layer (on unless turned off); meals with their own event aren't repeated
   const [layerMeals, setLayerMeals] = useState(() => localStorage.getItem('ours-calendar-meals') !== '0')
   const mealTimes = setting<Record<string, string>>('kitchen_meal_times', DEFAULT_MEAL_TIMES)
+  // Our Finances: scheduled payments you can see (yours and shared) as a read-only layer — scheduled, not paid
+  const [layerBills, setLayerBills] = useState(() => localStorage.getItem('ours-calendar-bills') !== '0')
   const [agendaMode, setAgendaMode] = useState<'upcoming' | 'past' | 'all'>('upcoming')
   const [open, setOpen] = useState<Occurrence | null>(null)
   const [seed, setSeed] = useState<NewEventSeed | null>(null)
@@ -116,15 +119,28 @@ export default function CalendarPage() {
         list.push({ id: `meal-${m.id}`, title: `🍽 ${title}`, start, end: new Date(start.getTime() + 45 * 60e3), allDay: false, editable: false, classNames: ['meals-layer'], extendedProps: { meal: m.id } })
       }
     }
+    if (layerBills && !missing.has('fin_recurring')) {
+      const from = localDate(range.start)
+      const to = addDaysISO(localDate(range.end), -1)
+      for (const r of db.fin_recurring) {
+        if (r.status !== 'active' || (r.calendar_event_id && db.calendar_events.some((e) => e.id === r.calendar_event_id))) continue
+        if (needle && !r.name.toLowerCase().includes(needle)) continue
+        const paid = new Set(db.fin_transactions.filter((t) => t.recurring_id === r.id).map((t) => t.occurrence_date))
+        for (const d of finOccurrences(r, from, to)) {
+          list.push({ id: `bill-${r.id}-${d}`, title: `${paid.has(d) ? '✓' : r.kind === 'income' ? '↓' : '↑'} ${r.name}`, start: d, allDay: true, editable: false, classNames: ['bills-layer'], extendedProps: { bill: r.id } })
+        }
+      }
+    }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occurrences, layerTimeline, layerMeals, db.timeline_events, db.planned_meals, db.recipes, mealTimes, db.calendar_categories, range, needle, me])
+  }, [occurrences, layerTimeline, layerMeals, layerBills, db.fin_recurring, db.fin_transactions, db.calendar_events, db.timeline_events, db.planned_meals, db.recipes, mealTimes, db.calendar_categories, range, needle, me])
 
   // ---- interactions
   const onDates = (a: DatesSetArg) => setRange({ start: a.start, end: a.end, title: a.view.title })
   const onEventClick = (a: EventClickArg) => {
     if (a.event.extendedProps.timeline) return navigate('/timeline')
     if (a.event.extendedProps.meal) return navigate(`/kitchen/plan?meal=${a.event.extendedProps.meal}`)
+    if (a.event.extendedProps.bill) return navigate('/finances/recurring')
     setOpen(a.event.extendedProps.occ as Occurrence)
   }
   const onDateClick = (a: DateClickArg) => {
@@ -267,6 +283,10 @@ export default function CalendarPage() {
             <label className="flex min-h-[36px] items-center gap-2 text-sm">
               <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerMeals} onChange={(x) => (setLayerMeals(x.target.checked), localStorage.setItem('ours-calendar-meals', x.target.checked ? '1' : '0'))} />
               Show planned meals from Our Kitchen (read-only)
+            </label>
+            <label className="flex min-h-[36px] items-center gap-2 text-sm">
+              <input type="checkbox" className="h-5 w-5 accent-[rgb(var(--accent))]" checked={layerBills} onChange={(x) => (setLayerBills(x.target.checked), localStorage.setItem('ours-calendar-bills', x.target.checked ? '1' : '0'))} />
+              Show scheduled payments from Our Finances (read-only; yours and shared)
             </label>
           </div>
         )}

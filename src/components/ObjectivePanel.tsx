@@ -108,6 +108,7 @@ function PanelBody({ o }: { o: Objective }) {
       </div>
 
       <GoalProgressEditor o={o} />
+      <SavingsLink objectiveId={o.id} />
       <FromDream o={o} />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -351,5 +352,27 @@ function ImageManager({ o }: { o: Objective }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Our Finances: savings goals linked to this objective (only the ones you can see). */
+function SavingsLink({ objectiveId }: { objectiveId: string }) {
+  const { db } = useData()
+  const goals = (db.fin_goals ?? []).filter((g) => g.objective_id === objectiveId)
+  if (!goals.length) return null
+  return (
+    <section className="mt-4 rounded-md border border-line bg-card/60 p-3 text-sm" aria-label="Savings for this goal">
+      {goals.map((g) => {
+        const saved = (db.fin_goal_entries ?? []).filter((e) => e.goal_id === g.id).reduce((a, e) => a + (e.kind === 'contribution' ? 1 : -1) * Number(e.amount), 0)
+        const pct = Math.min(100, (saved / Number(g.target_amount)) * 100)
+        const f = (n: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: g.currency }).format(n)
+        return (
+          <div key={g.id} className="mb-1 last:mb-0">
+            <div className="flex justify-between gap-2"><Link className="font-medium hover:underline" to="/finances/savings">Savings: {g.name}</Link><span className="tabular-nums">{f(saved)} / {f(Number(g.target_amount))}</span></div>
+            <div className="mt-1 h-2 rounded-full bg-ink/[.07]"><div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
+          </div>
+        )
+      })}
+    </section>
   )
 }

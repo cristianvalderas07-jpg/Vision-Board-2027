@@ -35,6 +35,15 @@ export function PlaceDetail({
   const linkedEventIds = new Set(db.calendar_event_places.filter((l) => l.place_id === place.id).map((l) => l.event_id))
   const linkedEvents = db.calendar_events.filter((e) => linkedEventIds.has(e.id) && canSeeEvent(e, me))
   const mealsHere = (db.planned_meals ?? []).filter((m) => m.place_id === place.id).sort((a, b) => b.meal_date.localeCompare(a.meal_date))
+  // Our Finances: what you can see was spent here (the database only returns your personal + shared movements)
+  const spentHere = new Map<string, { total: number; n: number }>()
+  for (const t of db.fin_transactions ?? []) {
+    if (t.place_id !== place.id || (t.kind !== 'expense' && t.kind !== 'refund')) continue
+    const x = spentHere.get(t.currency) ?? { total: 0, n: 0 }
+    x.total += t.kind === 'refund' ? -Number(t.amount) : Number(t.amount)
+    if (t.kind === 'expense') x.n++
+    spentHere.set(t.currency, x)
+  }
   const now = new Date()
   const occ = useMemo(() => expandEvents(linkedEvents, db.calendar_event_exceptions, new Date(now.getTime() - 400 * 86400e3), new Date(now.getTime() + 400 * 86400e3)), [linkedEvents, db.calendar_event_exceptions]) // eslint-disable-line react-hooks/exhaustive-deps
   const upcoming = occ.filter((o) => o.end >= now).slice(0, 5)
@@ -153,6 +162,12 @@ export function PlaceDetail({
             ))}
           </ul>
         </section>
+      )}
+
+      {spentHere.size > 0 && (
+        <p className="text-sm text-ink-soft">
+          Spent here: {[...spentHere.entries()].map(([cur, x]) => `${new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(x.total)} (${x.n} expense${x.n === 1 ? '' : 's'})`).join(' · ')} — <Link className="underline" to="/finances/transactions">Our Finances</Link>
+        </p>
       )}
 
       {mealsHere.length > 0 && (

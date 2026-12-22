@@ -622,6 +622,126 @@ export interface PantryMovement extends Base {
   created_by: string | null
 }
 
+// ---------------------------------------------------------------- Our Finances (migration 011)
+type Vis = 'personal' | 'shared'
+interface Owned extends Base { visibility: Vis; owner_id: string | null; created_by: string | null; updated_by: string | null }
+export interface FinAccount extends Owned {
+  name: string
+  kind: 'cash' | 'current' | 'savings' | 'shared' | 'credit_card' | 'other'
+  currency: string
+  initial_balance: number
+  opening_date: string | null
+  institution: string | null
+  notes: string | null
+  color: string | null
+  position: number
+  archived: boolean
+}
+export interface FinCategory extends Owned {
+  kind: 'income' | 'expense'
+  name: string
+  parent_id: string | null
+  color: string
+  icon: string | null
+  position: number
+  archived: boolean
+}
+export type FinKind = 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment' | 'settlement'
+export interface FinTransaction extends Owned {
+  kind: FinKind
+  direction: 'in' | 'out'
+  title: string
+  amount: number
+  currency: string
+  date: string
+  account_id: string
+  category_id: string | null
+  notes: string | null
+  receipt_path: string | null
+  original_amount: number | null
+  original_currency: string | null
+  fx_rate: number | null
+  fx_base: string | null
+  fx_date: string | null
+  fx_source: 'frankfurter' | 'manual' | null
+  transfer_id: string | null
+  counterparty_label: string | null
+  refund_of: string | null
+  budget_id: string | null
+  goal_id: string | null
+  recurring_id: string | null
+  occurrence_date: string | null
+  shopping_list_id: string | null
+  place_id: string | null
+  event_id: string | null
+  import_id: string | null
+}
+export interface FinBudget extends Owned {
+  name: string
+  amount: number
+  currency: string
+  period: 'week' | 'month' | 'year' | 'custom'
+  start_date: string
+  end_date: string | null
+  category_ids: string[]
+  thresholds: number[]
+  description: string | null
+  archived: boolean
+}
+export interface FinBudgetAmount extends Base { budget_id: string; effective_from: string; amount: number; created_by: string | null }
+export interface FinGoal extends Owned {
+  name: string
+  description: string | null
+  target_amount: number
+  currency: string
+  target_date: string | null
+  category: string | null
+  cover_path: string | null
+  priority: 1 | 2 | 3
+  status: 'active' | 'completed' | 'paused' | 'cancelled'
+  account_id: string | null
+  objective_id: string | null
+}
+export interface FinGoalEntry extends Base { goal_id: string; kind: 'contribution' | 'withdrawal'; amount: number; date: string; notes: string | null; transaction_id: string | null; created_by: string | null }
+export interface FinRecurring extends Owned {
+  name: string
+  kind: 'income' | 'expense'
+  amount: number
+  currency: string
+  category_id: string | null
+  account_id: string | null
+  frequency: 'weekly' | 'fortnightly' | 'monthly' | 'bimonthly' | 'quarterly' | 'yearly' | 'custom'
+  custom_every: number | null
+  custom_unit: 'day' | 'week' | 'month' | 'year' | null
+  start_date: string
+  end_date: string | null
+  status: 'active' | 'paused' | 'cancelled'
+  is_subscription: boolean
+  notes: string | null
+  calendar_event_id: string | null
+}
+export interface FinImport extends Owned { account_id: string | null; file_name: string | null; row_count: number; imported_count: number; rejected_count: number; mapping: Record<string, unknown> | null }
+export interface FinSplit extends Base {
+  title: string
+  date: string
+  total: number
+  currency: string
+  category_id: string | null
+  paid_by: string
+  other_user: string
+  payer_share: number
+  other_share: number
+  method: 'equal' | 'percent' | 'amount'
+  payer_percent: number | null
+  transaction_id: string | null
+  notes: string | null
+  created_by: string | null
+  updated_by: string | null
+}
+export interface FinSettlement extends Base { from_user: string; to_user: string; amount: number; currency: string; date: string; notes: string | null; from_tx: string | null; to_tx: string | null; created_by: string | null; updated_by: string | null }
+export interface FinScenario extends Owned { name: string; params: Record<string, unknown>; notes: string | null }
+export interface FinFxRate extends Base { date: string; base: string; quote: string; rate: number; source: 'frankfurter' | 'manual'; created_by: string | null }
+
 export interface Tables {
   profiles: Profile
   boards: Board
@@ -670,6 +790,19 @@ export interface Tables {
   pantry_items: PantryItem
   shopping_items: ShoppingItem
   pantry_movements: PantryMovement
+  fin_accounts: FinAccount
+  fin_categories: FinCategory
+  fin_budgets: FinBudget
+  fin_budget_amounts: FinBudgetAmount
+  fin_goals: FinGoal
+  fin_goal_entries: FinGoalEntry
+  fin_recurring: FinRecurring
+  fin_imports: FinImport
+  fin_transactions: FinTransaction
+  fin_splits: FinSplit
+  fin_settlements: FinSettlement
+  fin_scenarios: FinScenario
+  fin_fx_rates: FinFxRate
 }
 export type TableName = keyof Tables
 export const TABLES: TableName[] = [
@@ -683,6 +816,8 @@ export const TABLES: TableName[] = [
   'map_place_categories', 'map_places', 'map_place_visits',
   'kitchen_categories', 'ingredients', 'recipes', 'recipe_ingredients', 'planned_meals',
   'shopping_lists', 'pantry_items', 'shopping_items', 'pantry_movements',
+  'fin_accounts', 'fin_categories', 'fin_budgets', 'fin_budget_amounts', 'fin_goals', 'fin_goal_entries', 'fin_recurring',
+  'fin_imports', 'fin_transactions', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates',
 ]
 
 export type DB = { [K in TableName]: Tables[K][] }
