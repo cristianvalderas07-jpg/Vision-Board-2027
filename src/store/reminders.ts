@@ -47,7 +47,7 @@ export function useReminders() {
         const msg = `${o.title} — ${when}`
         toast.show(`⏰ ${msg}`, { action: { label: 'Open', run: () => navigate(`/calendar?event=${o.event.id}&key=${encodeURIComponent(o.key)}`) }, ms: 15000 })
         try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('OURS', { body: msg, tag: o.id, icon: 'icons/icon-192.png' })
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('OURS', { body: msg, tag: o.id, icon: '/icons/icon-192.png?v=2' })
         } catch {}
       }
       if (changed) {
