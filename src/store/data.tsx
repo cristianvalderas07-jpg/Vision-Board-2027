@@ -7,6 +7,7 @@ import { prepareImage, imagePath } from '../lib/images'
 import { primeUrl } from './imageUrls'
 import { useToast } from './toast'
 import { play } from '../lib/sound'
+import { forServer } from '../lib/serverStamped'
 
 // ------------------------------------------------------------------ offline queue (shopping ticks)
 const QKEY = 'ours-offline-queue'
@@ -231,7 +232,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       patchLocal(table, (l) => (table === 'activity_log' ? [full, ...l] : [...l, full]))
       if (ADD_SOUND.has(table)) play('add')
       try {
-        const saved = await backend.insert(table, full)
+        const saved = await backend.insert(table, forServer(table, full)) // new row: server timestamps where required
         patchLocal(table, (l) => l.map((r) => (r.id === full.id ? saved : r)))
         return saved
       } catch (e) {
@@ -257,7 +258,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const ids = new Set(full.map((f) => f.id))
       patchLocal(table, (l) => [...l, ...full])
       try {
-        const saved = await backend.insertMany(table, full)
+        const saved = await backend.insertMany(table, full.map((r) => forServer(table, r)))
         const byId = new Map(saved.map((x: any) => [x.id, x]))
         patchLocal(table, (l) => l.map((r) => (ids.has(r.id) ? byId.get(r.id) ?? r : r)))
         return saved
