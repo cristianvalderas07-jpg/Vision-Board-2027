@@ -31,6 +31,9 @@ export function migrationOfTables(files = migrationFiles): Record<string, string
 export const EXCLUDED: Record<string, string> = {
   spotify_connections:
     'Holds Spotify access and refresh tokens (secrets). Deliberately never exported; the browser has no permission to read it anyway. After a restore each person reconnects Spotify in Settings.',
+  // 014 — devices registered for push notifications
+  push_subscriptions:
+    'Push-notification addresses and encryption keys of each person’s devices (device secrets). Deliberately never exported. They only work on the device that created them: after a restore each person allows notifications again on each device.',
 }
 
 /** Tables whose rows the signed-in app cannot see by design (RLS with no read policy). */
@@ -66,6 +69,9 @@ export const PER_PERSON: Record<string, string> = {
   future_letter_parts: 'The text of a letter is included only if you could read it when this backup was made (drafts you write, letters you wrote to the other person, letters already opened). Sealed letters you can’t read yet are NOT in this backup.',
   future_letter_files: 'Attachments of a letter follow the same rule as its text: sealed letters you can’t read yet are not included.',
   future_letter_marks: 'Each person’s own “opened / archived” marks only.',
+  // 014 — notifications: each person sees only their own
+  notifications: 'Only the notifications addressed to the person who made this backup (their inbox and read / unread state). The other person’s notifications are in their own backup.',
+  notification_prefs: 'Only the notification settings of the person who made this backup. The other person’s settings are in their own backup.',
 }
 
 /** Tables that are never legitimately empty in a working installation. */
@@ -171,6 +177,7 @@ export const RELATIONS: { table: string; column: string; parent: string; array?:
   { table: 'future_letter_parts', column: 'letter_id', parent: 'future_letters', enforced: true },
   { table: 'future_letter_files', column: 'letter_id', parent: 'future_letters', enforced: true },
   { table: 'future_letter_marks', column: 'letter_id', parent: 'future_letters', enforced: true },
+  // 014 — notifications (entity_id points at different tables, so it is not listed)
 ]
 
 /** Columns that point at a person (profiles.id). Checked in every table that has them. */
@@ -224,5 +231,6 @@ export const RESTORE_ORDER = [
   'fin_recurring', 'fin_imports', 'fin_transactions',
   'fin_goal_entries', 'fin_splits', 'fin_settlements', 'fin_scenarios', 'fin_fx_rates',
   'rewards', 'reward_redemptions', 'future_letters', 'future_letter_details', 'future_letter_parts', 'future_letter_files', 'future_letter_marks',
+  'notification_prefs', 'notifications',
   'activity_log',
 ]
