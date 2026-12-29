@@ -27,12 +27,14 @@ const keep = (key, r) => {
   if (r && r.ok && r.type === 'basic') { const c = r.clone(); caches.open(CACHE).then((x) => x.put(key, c)) }
   return r
 }
+// the offline shell must be the app's HTML page, never another file someone opened directly (/sw.js, an icon)
+const isPage = (r) => !!(r && r.headers && /text\/html/i.test(r.headers.get('content-type') || ''))
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((r) => keep('/', r)).catch(() => caches.match('/')))
+    e.respondWith(fetch(e.request).then((r) => (isPage(r) ? keep('/', r) : r)).catch(() => caches.match('/')))
     return
   }
   // hashed build files never change under the same name: cache first
