@@ -19,7 +19,7 @@ const MIGRATION_TABLES = tablesFromMigrations()
 function fixture(opts: { memories?: number } = {}) {
   const p1 = uuid(900001), p2 = uuid(900002)
   const data: Record<string, any[]> = {}
-  for (const t of MIGRATION_TABLES) if (t !== 'spotify_connections') data[t] = []
+  for (const t of MIGRATION_TABLES) if (t !== 'spotify_connections' && t !== 'push_subscriptions') data[t] = []
   data.allowed_members = [] // RLS: the app sees no rows
   data.profiles = [
     { id: p1, email: 'cristian@x.test', display_name: 'Cristian', theme: 'blue', updated_at: ts(1) },
@@ -117,6 +117,7 @@ class MockSource implements BackupSource {
   constructor(public data: Record<string, any[]>, public files: Record<string, Uint8Array>, public discovered: string[] = []) {}
   private guard(t: string) {
     if (t === 'spotify_connections') throw new Error('spotify_connections must never be touched')
+    if (t === 'push_subscriptions') throw new Error('push_subscriptions must never be touched')
     if (this.countError[t]) throw this.countError[t]
     if (!(t in this.data)) throw new SourceError('missing', `relation "public.${t}" does not exist`, 404)
   }
@@ -215,8 +216,8 @@ describe('basics', () => {
       expect(h.hex()).toBe(await hex(d))
     }
   })
-  it('the migrations define 70 tables (008 added 2, 009 added 7, 010 added 9, 011 added 13, 012 added 8); all but the two by-design ones have an id uuid primary key', () => {
-    expect(MIGRATION_TABLES.length).toBe(70)
+  it('the migrations define 73 tables (008 added 2, 009 added 7, 010 added 9, 011 added 13, 012 added 8, 014 added 3); all but the two by-design ones have an id uuid primary key', () => {
+    expect(MIGRATION_TABLES.length).toBe(73)
     for (const [, sql] of migrationFiles) {
       for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi)) {
         const hasId = /^\s*id\s+uuid\s+primary key/im.test(m[2])
@@ -269,7 +270,7 @@ describe('required scenarios', () => {
     expect(r.final).toBe('COMPLETE_WITH_EXCLUSIONS')
     // every migration table has an explicit final status
     for (const t of MIGRATION_TABLES) expect(tableOf(r, t)?.status, t).toBeTruthy()
-    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(68)
+    expect(r.manifest.tables.filter((t: any) => t.status === 'exported').length).toBe(70) // 73 − spotify_connections − push_subscriptions − allowed_members
     expect(r.report!.recordsChecked).toBe(r.manifest.totals.records)
     expect(r.report!.filesOk).toBe(Object.keys(files).length)
     // activity_log exported in full, not just 300
@@ -342,6 +343,22 @@ describe('required scenarios', () => {
     expect(readme).toMatch(/spotify_connections\s+EXCLUDED/)
     expect(readme).toMatch(/Settings → Spotify → Connect/)
     expect(r.report!.checks.exclusions.messages.join(' ')).toMatch(/spotify_connections/)
+  })
+
+  it('4b. push_subscriptions (014, device secrets) is excluded and never queried; notifications and prefs are per person', async () => {
+    const { data, files } = fixture({ memories: 5 })
+    const src = new MockSource(data, files)
+    const r = await run(src)
+    expect(src.calls.some((c) => c.includes('push_subscriptions'))).toBe(false)
+    expect(tableOf(r, 'push_subscriptions').status).toBe('excluded')
+    expect(tableOf(r, 'notifications').status).toBe('exported')
+    expect(tableOf(r, 'notification_prefs').status).toBe('exported')
+    expect(r.exclusions).toEqual(expect.arrayContaining([
+      expect.objectContaining({ table: 'push_subscriptions', kind: 'excluded' }),
+    ]))
+    expect(r.status).toBe('COMPLETE_WITH_EXCLUSIONS')
+    const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
+    expect(readme).toMatch(/push_subscriptions\s+EXCLUDED/)
   })
 
   it('5. tables with more than 1,000 rows export fully, even when the server returns only 300 per page', async () => {
@@ -670,7 +687,7 @@ describe('more edge cases', () => {
   it('the README and manifest state plainly that it is not a point-in-time snapshot, and how each table was checked', async () => {
     const r = await run(new MockSource(fixture({ memories: 10 }).data, fixture().files))
     expect(r.manifest.consistency.point_in_time).toBe(false)
-    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(68)
+    expect(r.manifest.consistency.tables_by_check.count_and_updated_at.length).toBe(70)
     expect(r.manifest.consistency.tables_by_check.count_only).toEqual([])
     const readme = await readZipText(r.zip!, (await readZipIndex(r.zip!)).find((e) => e.name === 'README.txt')!)
     expect(readme).toMatch(/NOT a point-in-time snapshot/)
